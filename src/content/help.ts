@@ -109,6 +109,7 @@ Both are used in real products. If you can't decide, pick Arduino C++ for an Uno
 - Escape: stop
 - Ctrl+S: save (Voltwren also saves as you type)
 - F1: explain the word at the cursor
+- Alt+Shift+F: line the code up neatly (Arduino code)
 - Ctrl+F: find
 - Ctrl+Z and Ctrl+Y: undo and redo
 - Ctrl+Space: suggest a word

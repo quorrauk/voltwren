@@ -43,12 +43,14 @@ jobs:
             mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-glib2 mingw-w64-ucrt-x86_64-pixman
             mingw-w64-ucrt-x86_64-libgcrypt mingw-w64-ucrt-x86_64-ccache
       # Compiling takes 20 minutes from nothing, and about 5 when most of it is unchanged.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with: { path: ccache, key: "sim-${{ github.run_id }}", restore-keys: "sim-" }
       - name: Build
         run: |
           export CCACHE_DIR="$(cygpath -u "$GITHUB_WORKSPACE")/ccache" CC="ccache gcc"
           esp32-sim/build.sh "$QEMU_REF"
+      - uses: actions/cache/save@v4
+        with: { path: ccache, key: "sim-${{ github.run_id }}" }
       - name: Gather the program and the DLLs it needs
         run: |
           mkdir -p dist/roms && cp qemu/build/qemu-system-xtensa.exe dist/voltwren-esp32-sim.exe
@@ -58,7 +60,7 @@ jobs:
           # The licence asks us to give the source with the program.
           mkdir dist/source && cp qemu/COPYING dist/COPYING.txt && cp -r esp32-sim/voltwren_host.c esp32-sim/build.sh dist/source/
           echo "Built from https://github.com/lcgamboa/qemu at commit $QEMU_REF, with system/main.c replaced by voltwren_host.c. Build it with build.sh." > dist/source/README.txt
-          pacman -Q | grep ucrt64 > dist/source/library-versions.txt
+          pacman -Q | grep ucrt-x86_64 > dist/source/library-versions.txt
       - name: Store the program
         shell: pwsh
         run: |

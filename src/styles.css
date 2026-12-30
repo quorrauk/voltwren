@@ -157,3 +157,13 @@ dialog { border: 1px solid var(--edge); border-radius: 10px; background: var(--c
   .work { height: auto; min-height: 100vh; grid-template: auto auto 24rem auto 18rem / minmax(0, 1fr); grid-template-areas: "bar" "status" "code" "panel" "out"; } .panel { margin-top: 0.75rem; }
   .shell { grid-template-columns: 1fr; } .side { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; } .brand { padding: 0.35rem 0.8rem; }
 }
+
+.paper { display: none; }
+@media print {
+  body { background: #fff; color: #000; }
+  .work > :not(.paper) { display: none !important; }
+  .work { display: block; height: auto; overflow: visible; }
+  html, body, #app { height: auto; overflow: visible; }
+  .paper { display: block; }
+  .paper code { font-family: var(--mono); font-size: 9pt; white-space: pre-wrap; }
+}

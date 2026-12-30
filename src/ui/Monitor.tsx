@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { core, sentence } from '../bridge';
-import { attempt, boardLine, closeLine, findPorts, heard, openLine, port, ports, running, serial, status, typeIn } from '../state';
+import { attempt, boardLine, closeLine, findPorts, heard, openLine, port, ports, running, say, serial, status, typeIn } from '../state';
 
 const BAUDS = [9600, 19200, 38400, 57600, 115200, 230400];
 
@@ -23,9 +23,15 @@ export function SerialPane({ own = false }: { own?: boolean }) {
         <label>Speed <select value={baud} onChange={(e) => { const b = Number(e.currentTarget.value); setBaud(b); if (boardLine.value) void openLine(b); }}>{BAUDS.map((b) => <option key={b}>{b}</option>)}</select></label>
         <button aria-pressed={paused !== null} onClick={() => setPaused(paused === null ? serial.value : null)}>{paused === null ? 'Pause' : 'Carry on'}</button>
         <button onClick={() => { serial.value = ''; if (paused !== null) setPaused(''); }}>Clear</button>
+        <button disabled={!text} onClick={() => navigator.clipboard.writeText(text).then(() => say('Copied.'), () => say('Windows did not allow the copy.'))}>Copy all</button>
         {!own && running.value !== 'running' && <button onClick={async () => { await closeLine(); await attempt('The window did not open', core.monitorWindow); }}>Own window</button>}
       </div>
-      <pre class="log" ref={box} tabIndex={0} aria-label="Serial monitor" onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40; }}>{text || 'What your program prints appears here.'}</pre>
+      <pre class="log" ref={box} tabIndex={0} aria-label="Serial monitor" onKeyDown={(e) => {
+        // Ctrl+A picks this text, not the whole window.
+        if (e.key.toLowerCase() !== 'a' || !(e.ctrlKey || e.metaKey)) return;
+        e.preventDefault();
+        getSelection()?.selectAllChildren(e.currentTarget);
+      }} onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40; }}>{text || 'What your program prints appears here.'}</pre>
       <form class="row" onSubmit={(e) => { e.preventDefault(); if (!live) return; typeIn(line); setLine(''); }}>
         <input aria-label="Type to your program" placeholder="Type to your program" value={line} maxLength={250} disabled={!live} onInput={(e) => setLine(e.currentTarget.value)} />
         <button disabled={!live}>Send</button>

@@ -56,7 +56,7 @@ export function install() {
     listPorts: async () => (steer.board ? [{ name: 'COM3', label: 'Arduino Uno', likely: 'uno' }] : []),
     checkBoard: async () => (steer.board ?? { steps: [{ step: 'Cable', ok: false, say: "Windows can't see a board." }], board: null, port: null }) as never,
     monitorOpen: async () => void calls.push('open'), monitorClose: async () => {}, monitorSend: async (t) => void calls.push(`send ${t.trim()}`), monitorWindow: async () => {},
-    onSerial: async (text) => void Object.assign(window, { boardSays: text }),
+    onSerial: async (text, end) => void Object.assign(window, { boardSays: text, boardGoes: end }),
     window: () => (location.hash === '#monitor' ? 'monitor' : 'main'),
   };
   useFake(b as Bridge);

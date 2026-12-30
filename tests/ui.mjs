@@ -82,7 +82,16 @@ await page.evaluate(() => window.boardSays('light:9,mood:9\n')); await button('S
 await page.locator('.graph form select').first().waitFor();
 await page.locator('.graph form select').first().selectOption({ index: 1 }); await page.locator('.graph form select').nth(1).selectOption({ index: 2 });
 await page.locator('.graph form button').click();
+await page.evaluate(() => window.boardGoes('The board was unplugged.'));
+check('losing the board is explained', /unplugged.*listen again/.test(await status()), await status());
+check('and the monitor comes back by itself', await until(async () => /board is back/.test(await status())), await status());
 check('two runs can be compared', await until(async () => (await page.locator('.key').count()) === 1));
+await write('void setup() {\npinMode(13, OUTPUT);   \n      if (true) {\ndelay(1);\n}\n}\nvoid loop() {}\n');
+await page.keyboard.press('Alt+Shift+F');
+check('the code can be tidied', await until(async () => (await page.evaluate(() => [...window.fake.projects.values()].at(-1).files['main.ino'])) === 'void setup() {\n  pinMode(13, OUTPUT);\n  if (true) {\n    delay(1);\n  }\n}\nvoid loop() {}\n'), await code().innerText());
+await page.evaluate(() => { window.print = () => (window.printed = document.querySelector('.paper')?.textContent); });
+await page.locator('.menu summary').click(); await button('Print…').click();
+check('the code can be printed', await until(async () => /main\.ino.*pinMode/s.test(await page.evaluate(() => window.printed ?? ''))));
 await home();
 
 // Fix the Bug, in Python, with real changes to the code.

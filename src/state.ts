@@ -42,6 +42,8 @@ export const explained = signal<string | null>(null);
 /** Text to show in the help page's search box. */
 export const helpTopic = signal<string | null>(null);
 export const goTo = signal<{ file: string; line: number; n: number } | null>(null);
+/** True while the code is laid out for the printer. */
+export const printing = signal(false);
 export const toast = signal<string | null>(null);
 
 export const lesson = computed<Lesson | undefined>(() => lessonById(project.value?.meta.lesson));
@@ -234,7 +236,7 @@ export async function run() {
   problems.value = [];
   marks.value = null;
   running.value = 'building';
-  status.value = { text: p.meta.lang === 'cpp' ? 'Building…' : 'Starting…' };
+  status.value = { text: p.meta.lang === 'cpp' ? 'Building… The first time takes a few minutes, while the tools for this board download.' : 'Starting…' };
   try {
     await closeLine();
     if (!(await save())) return void (running.value = 'no');
@@ -369,7 +371,23 @@ export async function upload(installMicropython = false): Promise<void> {
     running.value = 'no';
   }
 }
+let comeBack = 0;
+/** The board went away. Listens again as soon as it returns, unless something else happens first. */
+function listenAgain(was: { port: string; baud: number }) {
+  clearInterval(comeBack);
+  comeBack = window.setInterval(async () => {
+    if (running.value !== 'no' || boardLine.value) return clearInterval(comeBack);
+    if (!(await core.listPorts().catch(() => [])).some((x) => x.name === was.port)) return;
+    try {
+      await core.monitorOpen(was.port, was.baud);
+      clearInterval(comeBack);
+      boardLine.value = was;
+      status.value = { text: 'The board is back. Listening again.' };
+    } catch { /* still busy: try again in a moment */ }
+  }, 1500);
+}
 export async function openLine(baud: number) {
+  clearInterval(comeBack);
   if (!port.value) await findPorts();
   if (!port.value) return checkBoard();
   try {
@@ -382,6 +400,7 @@ export async function openLine(baud: number) {
   }
 }
 export async function closeLine() {
+  clearInterval(comeBack);
   if (!boardLine.value) return;
   boardLine.value = null;
   await core.monitorClose().catch(() => {});
@@ -416,9 +435,11 @@ export async function startApp() {
     root.classList.toggle('still', s.lessMotion);
   });
   await core.onSerial((t) => heard(t), (why) => {
-    if (!boardLine.value) return;
+    const was = boardLine.value;
+    if (!was) return;
     boardLine.value = null;
-    status.value = { text: why, bad: true };
+    status.value = { text: `${why} Voltwren will listen again when it can.`, bad: true };
+    listenAgain(was);
   });
   addEventListener('beforeunload', () => void save());
 }

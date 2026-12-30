@@ -2,7 +2,7 @@ import { autocompletion, closeBrackets, closeBracketsKeymap, completeAnyWord, co
 import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from '@codemirror/commands';
 import { cpp } from '@codemirror/lang-cpp';
 import { python } from '@codemirror/lang-python';
-import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { bracketMatching, HighlightStyle, indentOnInput, indentRange, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { setDiagnostics } from '@codemirror/lint';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { EditorState } from '@codemirror/state';
@@ -56,6 +56,15 @@ export function explainWord() {
   return true;
 }
 
+/** Lines the code up again. Undo puts it back. */
+export function tidy() {
+  if (!view) return true;
+  view.dispatch({ changes: indentRange(view.state, 0, view.state.doc.length), userEvent: 'indent' });
+  const extra = [...view.state.doc.toString().matchAll(/[ \t]+$/gm)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
+  view.dispatch({ changes: extra, userEvent: 'delete' });
+  return true;
+}
+
 export function Editor() {
   const holder = useRef<HTMLDivElement>(null);
   const name = file.value, p = project.value!;
@@ -88,7 +97,7 @@ export function Editor() {
           }),
           keymap.of([
             { key: 'Ctrl-Enter', run: () => (void run(), true) }, { key: 'Ctrl-Shift-Enter', run: () => (void upload(), true) },
-            { key: 'Ctrl-s', run: () => (void save(), true) }, { key: 'F1', run: explainWord }, { key: 'Ctrl-/', run: toggleComment },
+            { key: 'Ctrl-s', run: () => (void save(), true) }, { key: 'F1', run: explainWord }, { key: 'Alt-Shift-f', run: tidy }, { key: 'Ctrl-/', run: toggleComment },
             ...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
           ]),
           EditorView.updateListener.of((u) => {
@@ -106,7 +115,9 @@ export function Editor() {
 
   // The project can change from outside: going back in history, for example.
   useEffect(() => {
-    if (view && view.state.doc.toString() !== text) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+    // Read the project afresh: someone typing fast may be ahead of the text this drawing was made from.
+    const now = project.value?.files[name] ?? '';
+    if (view && view.state.doc.toString() !== now) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: now } });
   }, [text]);
 
   const list = problems.value;

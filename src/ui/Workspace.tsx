@@ -3,11 +3,11 @@ import { core } from '../bridge';
 import type { Board } from '../model/types';
 import { mainFile } from '../model/types';
 import {
-  ask, attempt, boardLine, boardName, change, checkBoard, create, edit, file, findPorts, goTo, leave, lesson, messages, page, port, ports, problems, project, run, running, save, say, settings,
+  ask, attempt, boardLine, boardName, change, checkBoard, create, edit, file, findPorts, goTo, leave, lesson, messages, page, port, ports, printing, problems, project, run, running, save, say, settings,
   status, stop, tab, unsaved, upload, warnings, type Tab,
 } from '../state';
 import { Bench } from './Bench';
-import { Editor, explainWord } from './Editor';
+import { Editor, explainWord, tidy } from './Editor';
 import { HelpPanel } from './Help';
 import { LessonPanel } from './Lessons';
 import { HistoryPanel, LibrariesPanel, LogPanel } from './Panels';
@@ -76,6 +76,12 @@ export function Workspace() {
         </div>
       </section>
       <Output />
+      {printing.value && (
+        <div class="paper">
+          <h1>{p.meta.name}</h1>
+          {Object.entries(p.files).map(([n, t]) => <section key={n}><h2>{n}</h2><ol>{t.trimEnd().split('\n').map((l, i) => <li key={i}><code>{l || ' '}</code></li>)}</ol></section>)}
+        </div>
+      )}
     </div>
   );
 }
@@ -142,6 +148,8 @@ function Menu() {
             await create({ ...p.meta, name: `${p.meta.name} (${boardName(other)})`.slice(0, 60), board: other, lesson: null }, { parts: p.wiring.parts.map((x) => ({ ...x, pins: {} })) }, p.files);
           }
         })}>Copy for {boardName(other)}…</button>}
+        {p.meta.lang === 'cpp' && <button onClick={act(tidy)}>Tidy the code</button>}
+        <button onClick={act(() => { printing.value = true; requestAnimationFrame(() => { window.print(); printing.value = false; }); })}>Print…</button>
         <button onClick={act(() => change({ theme: settings.value.theme === 'dark' ? 'light' : 'dark' }))}>{settings.value.theme === 'dark' ? 'Light colours' : 'Dark colours'}</button>
         <button onClick={act(() => (page.value = 'settings'))}>Settings</button>
         <button onClick={act(async () => {
