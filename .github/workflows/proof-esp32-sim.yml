@@ -1,0 +1,68 @@
+name: "Test 1: ESP32 simulator"
+on:
+  push:
+    paths: ["proofs/esp32-sim/**", ".github/workflows/proof-esp32-sim.yml"]
+permissions:
+  contents: read
+env:
+  # Pinned source of the simulator (GPL-2.0).
+  QEMU_REF: 1d913c12dcc73f03b511d803592183382d818fd9
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { core: [core3, core4] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install platformio==6.2.0
+      - run: pio settings set enable_telemetry no && pio run -d proofs/esp32-sim/firmware -e ${{ matrix.core }}
+      - name: Join the parts into one 4 MB flash image
+        run: |
+          cd proofs/esp32-sim/firmware/.pio/build/${{ matrix.core }}
+          ls -la
+          pip install esptool==5.7.0
+          boot=$(find ~/.platformio/packages -name boot_app0.bin | head -1)
+          esptool --chip esp32 merge-bin --pad-to-size 4MB -o flash.bin 0x1000 bootloader.bin 0x8000 partitions.bin 0xe000 "$boot" 0x10000 firmware.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flash-${{ matrix.core }}
+          path: proofs/esp32-sim/firmware/.pio/build/${{ matrix.core }}/flash.bin
+
+  windows:
+    needs: firmware
+    runs-on: windows-latest
+    defaults: { run: { shell: "msys2 {0}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            git diffutils flex bison tar
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-glib2 mingw-w64-ucrt-x86_64-pixman
+            mingw-w64-ucrt-x86_64-libgcrypt mingw-w64-ucrt-x86_64-libslirp
+      - name: Build
+        run: proofs/esp32-sim/build.sh "$QEMU_REF"
+      - name: Gather the program and the DLLs it needs
+        run: |
+          mkdir -p dist/roms && cp qemu/build/qemu-system-xtensa.exe dist/voltwren-esp32-sim.exe
+          cp qemu/pc-bios/esp32-v3-rom*.bin dist/roms/
+          ldd dist/voltwren-esp32-sim.exe | awk '/ucrt64/ {print $3}' | xargs -I{} cp {} dist/
+          strip dist/voltwren-esp32-sim.exe; du -sh dist; ls dist
+      - uses: actions/download-artifact@v4
+        with: { path: flash }
+      - name: Check on Windows, without MSYS2 on the path
+        shell: pwsh
+        run: |
+          $fail = 0
+          foreach ($c in "core3","core4") {
+            Write-Host "== $c"
+            python proofs/esp32-sim/check.py dist/voltwren-esp32-sim.exe dist/roms flash/flash-$c/flash.bin
+            if ($LASTEXITCODE) { $fail = 1 }
+          }
+          exit $fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: voltwren-esp32-sim-windows, path: dist }
