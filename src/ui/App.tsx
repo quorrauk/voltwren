@@ -1,0 +1,67 @@
+import { useEffect, useRef } from 'preact/hooks';
+import { asking, attempt, page, project, say, show, toast, type Page } from '../state';
+import { core } from '../bridge';
+import { Badges } from './Badges';
+import { HelpPage } from './Help';
+import { Home } from './Home';
+import { Lessons } from './Lessons';
+import { PartsDrawer } from './PartsDrawer';
+import { SettingsPage } from './Settings';
+import { Workspace } from './Workspace';
+
+const PAGES: [Page, string][] = [['home', 'Projects'], ['learn', 'Learn'], ['samples', 'Samples'], ['bugs', 'Fix the Bug'], ['parts', 'Parts drawer'], ['badges', 'Badges'], ['help', 'Help'], ['settings', 'Settings']];
+
+export function App() {
+  const p = page.value;
+  return (
+    <>
+      {p === 'project' && project.value ? <Workspace /> : (
+        <div class="shell">
+          <nav class="side" aria-label="Main">
+            <p class="brand">Voltwren</p>
+            {PAGES.map(([id, name]) => <button key={id} aria-current={p === id ? 'page' : undefined} onClick={() => (page.value = id)}>{name}</button>)}
+            {project.value && <button class="back" onClick={() => (page.value = 'project')}>Back to {project.value.meta.name}</button>}
+          </nav>
+          <main>
+            {p === 'learn' || p === 'samples' || p === 'bugs' ? <Lessons key={p} set={p === 'learn' ? 'learn' : p === 'samples' ? 'sample' : 'bug'} />
+              : p === 'parts' ? <PartsDrawer /> : p === 'badges' ? <Badges /> : p === 'help' ? <HelpPage /> : p === 'settings' ? <SettingsPage /> : <Home />}
+          </main>
+        </div>
+      )}
+      <AskBox />
+      <p class="toast" role="status">{toast.value}</p>
+    </>
+  );
+}
+
+function AskBox() {
+  const a = asking.value;
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (a && !box.current!.open) box.current!.showModal();
+    if (!a) box.current!.close();
+  }, [a]);
+  return (
+    <dialog ref={box} aria-labelledby="ask-title" onCancel={(e) => { e.preventDefault(); a?.answer(false); }}>
+      {a && (
+        <>
+          <h2 id="ask-title">{a.title}</h2>
+          {a.typed && <p>{a.typed}</p>}
+          {a.typed ? <pre class="script">{a.body}</pre> : typeof a.body === 'string' ? a.body.split('\n\n').map((t, i) => <p key={i}>{t}</p>) : a.body}
+          <div class="row end">
+            {a.no && <button onClick={() => a.answer(false)}>{a.no}</button>}
+            <button class={a.danger ? 'danger' : 'go'} autofocus={!a.danger} onClick={() => a.answer(true)}>{a.yes}</button>
+          </div>
+        </>
+      )}
+    </dialog>
+  );
+}
+
+export async function openShared() {
+  const p = await attempt('The project could not be opened', () => core.importShared());
+  if (p) {
+    show(p);
+    say('Opened as a new project. Read the code before you upload it.');
+  }
+}

@@ -1,0 +1,285 @@
+//! Projects are ordinary folders in Documents\Voltwren.
+use crate::paths::{self, check_source_name, slug_from, Paths, MAX_FILES, MAX_SOURCE};
+use crate::Res;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Board {
+    Uno,
+    Esp32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Lang {
+    Cpp,
+    Python,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Meta {
+    pub name: String,
+    pub board: Board,
+    pub lang: Lang,
+    /// Exact library versions, such as "arduino-libraries/Servo@1.2.2".
+    #[serde(default)]
+    pub libs: Vec<String>,
+    /// The person may want to patent this, so warn before anything leaves the computer.
+    #[serde(default)]
+    pub maybe_patent: bool,
+    /// The lesson or sample this project came from.
+    #[serde(default)]
+    pub lesson: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub slug: String,
+    pub meta: Meta,
+    /// The parts list, checked by the screen. Stored as wiring.json.
+    pub wiring: serde_json::Value,
+    pub files: BTreeMap<String, String>,
+}
+
+impl Meta {
+    pub fn check(&self) -> Res<()> {
+        let len = self.name.chars().count();
+        if self.name.trim().is_empty() || len > 60 || self.name.chars().any(char::is_control) {
+            return Err("Give the project a name of up to 60 letters.".into());
+        }
+        if self.board == Board::Uno && self.lang == Lang::Python {
+            return Err("The Arduino Uno can't run MicroPython. Pick Arduino C++, or an ESP32.".into());
+        }
+        if self.libs.len() > 30 {
+            return Err("A project can use up to 30 libraries.".into());
+        }
+        self.libs.iter().try_for_each(|l| check_library(l))
+    }
+
+    pub fn main_file(&self) -> &'static str {
+        match self.lang {
+            Lang::Cpp => "main.ino",
+            Lang::Python => "main.py",
+        }
+    }
+}
+
+/// owner/name@1.2.3 and nothing looser: no web addresses, no version ranges.
+pub fn check_library(spec: &str) -> Res<()> {
+    let bad = || "That is not a library with an exact version.".to_string();
+    let (path, version) = spec.rsplit_once('@').ok_or_else(bad)?;
+    let (owner, name) = path.split_once('/').ok_or_else(bad)?;
+    let word = |s: &str, extra: &[u8]| {
+        (1..=80).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || extra.contains(&b))
+    };
+    let version_ok = word(version, b".-+") && version.as_bytes()[0].is_ascii_digit() && version.contains('.');
+    if word(owner, b"-_") && word(name, b"-_ .") && !name.starts_with(['.', ' ']) && version_ok {
+        Ok(())
+    } else {
+        Err(bad())
+    }
+}
+
+pub fn check_files(files: &BTreeMap<String, String>, main: &str) -> Res<()> {
+    if files.len() > MAX_FILES {
+        return Err(format!("A project can have up to {MAX_FILES} code files."));
+    }
+    if !files.contains_key(main) {
+        return Err(format!("The project needs a file called {main}."));
+    }
+    for (name, text) in files {
+        check_source_name(name)?;
+        if text.len() > MAX_SOURCE {
+            return Err(format!("{name} is too big."));
+        }
+    }
+    Ok(())
+}
+
+/// The project's settings for PlatformIO. Voltwren always writes this and never reads it back,
+/// so a project from someone else can't slip build scripts or compiler options in.
+pub fn platformio_ini(meta: &Meta) -> String {
+    let mut s = match meta.board {
+        Board::Uno => "[env:uno]\nplatform = platformio/atmelavr@5.3.0\nboard = uno\n".to_string(),
+        Board::Esp32 => "[env:esp32]\nplatform = platformio/espressif32@9.0.0\nboard = esp32dev\n".to_string(),
+    };
+    s.push_str("framework = arduino\nmonitor_speed = 115200\n");
+    if !meta.libs.is_empty() {
+        s.push_str("lib_deps =\n");
+        for l in &meta.libs {
+            s.push_str(&format!("  {l}\n"));
+        }
+    }
+    s
+}
+
+pub fn list(p: &Paths) -> Res<Vec<serde_json::Value>> {
+    fs::create_dir_all(&p.projects).map_err(|e| format!("Could not make the projects folder: {e}"))?;
+    let mut all: Vec<(std::time::SystemTime, serde_json::Value)> = vec![];
+    for entry in fs::read_dir(&p.projects).map_err(|e| e.to_string())?.flatten() {
+        let slug = entry.file_name().to_string_lossy().into_owned();
+        let Ok(dir) = p.project(&slug) else { continue };
+        let Ok(meta) = read_meta(&dir) else { continue };
+        let when = fs::metadata(dir.join("voltwren.json")).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+        let ms = when.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        all.push((when, serde_json::json!({ "slug": slug, "meta": meta, "changed": ms })));
+    }
+    all.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(all.into_iter().map(|x| x.1).collect())
+}
+
+pub fn read_meta(dir: &Path) -> Res<Meta> {
+    let meta: Meta = serde_json::from_slice(&paths::read(&dir.join("voltwren.json"), 100_000)?)
+        .map_err(|e| format!("voltwren.json is damaged: {e}"))?;
+    meta.check()?;
+    Ok(meta)
+}
+
+pub fn open(p: &Paths, slug: &str) -> Res<Project> {
+    let dir = p.project(slug)?;
+    let meta = read_meta(&dir)?;
+    let wiring = match paths::read(&dir.join("wiring.json"), 500_000) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("wiring.json is damaged: {e}"))?,
+        Err(_) => serde_json::json!({ "parts": [] }),
+    };
+    let mut files = BTreeMap::new();
+    for e in fs::read_dir(dir.join("src")).map_err(|_| "The project's src folder is missing.")?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if check_source_name(&name).is_ok() && files.len() < MAX_FILES {
+            files.insert(name, paths::read_text(&e.path(), MAX_SOURCE)?);
+        }
+    }
+    check_files(&files, meta.main_file())?;
+    Ok(Project { slug: slug.into(), meta, wiring, files })
+}
+
+/// Saves everything the screen can change. Files it no longer lists are removed.
+pub fn save(p: &Paths, project: &Project) -> Res<()> {
+    let dir = p.project(&project.slug)?;
+    project.meta.check()?;
+    check_files(&project.files, project.meta.main_file())?;
+    let wiring = serde_json::to_vec_pretty(&project.wiring).map_err(|e| e.to_string())?;
+    if wiring.len() > 500_000 {
+        return Err("The wiring list is too big.".into());
+    }
+    let src = dir.join("src");
+    for (name, text) in &project.files {
+        let path = src.join(name);
+        if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+            paths::write(&path, text.as_bytes())?;
+        }
+    }
+    for e in fs::read_dir(&src).map_err(|e| e.to_string())?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if check_source_name(&name).is_ok() && !project.files.contains_key(&name) {
+            fs::remove_file(e.path()).map_err(|e| format!("Could not remove {name}: {e}"))?;
+        }
+    }
+    paths::write(&dir.join("wiring.json"), &wiring)?;
+    if project.meta.lang == Lang::Cpp {
+        paths::write(&dir.join("platformio.ini"), platformio_ini(&project.meta).as_bytes())?;
+    }
+    paths::write(&dir.join("voltwren.json"), &serde_json::to_vec_pretty(&project.meta).map_err(|e| e.to_string())?)
+}
+
+pub fn create(p: &Paths, meta: Meta, wiring: serde_json::Value, files: BTreeMap<String, String>) -> Res<Project> {
+    meta.check()?;
+    check_files(&files, meta.main_file())?;
+    let base = slug_from(&meta.name);
+    let mut slug = base.clone();
+    let mut n = 2;
+    while p.projects.join(&slug).exists() {
+        slug = format!("{base}-{n}");
+        n += 1;
+    }
+    fs::create_dir_all(p.projects.join(&slug).join("src")).map_err(|e| format!("Could not make the project folder: {e}"))?;
+    let project = Project { slug, meta, wiring, files };
+    save(p, &project)?;
+    Ok(project)
+}
+
+/// Sends the folder to the Recycle Bin, so a slip can be put right.
+pub fn delete(p: &Paths, slug: &str) -> Res<()> {
+    let dir = p.project(slug)?;
+    #[cfg(windows)]
+    trash::delete(&dir).map_err(|e| format!("Could not move the project to the Recycle Bin: {e}"))?;
+    #[cfg(not(windows))]
+    fs::rename(&dir, p.data.join(format!("deleted-{slug}"))).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Copies an Arduino sketch in. The original folder is left alone.
+pub fn import_sketch(p: &Paths, ino: &Path, board: Board) -> Res<Project> {
+    if ino.extension().and_then(|e| e.to_str()) != Some("ino") {
+        return Err("Pick the sketch's .ino file.".into());
+    }
+    let name = ino.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let mut files = BTreeMap::from([("main.ino".to_string(), paths::read_text(ino, MAX_SOURCE)?)]);
+    for e in fs::read_dir(ino.parent().ok_or("bad path")?).map_err(|e| e.to_string())?.flatten() {
+        let n = e.file_name().to_string_lossy().into_owned();
+        if e.path() != ino && check_source_name(&n).is_ok() && !n.ends_with(".txt") && !n.ends_with(".py") && files.len() < MAX_FILES {
+            files.insert(n, paths::read_text(&e.path(), MAX_SOURCE)?);
+        }
+    }
+    let meta = Meta { name: name.chars().take(60).collect(), board, lang: Lang::Cpp, libs: vec![], maybe_patent: false, lesson: None };
+    create(p, meta, serde_json::json!({ "parts": [] }), files)
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    pub fn sandbox() -> (tempfile::TempDir, Paths) {
+        let d = tempfile::tempdir().unwrap();
+        let p = Paths { projects: d.path().join("p"), data: d.path().join("d"), kit: d.path().join("k") };
+        fs::create_dir_all(&p.projects).unwrap();
+        fs::create_dir_all(&p.data).unwrap();
+        (d, p)
+    }
+
+    pub fn sample(p: &Paths) -> Project {
+        let meta = Meta { name: "My Lamp".into(), board: Board::Uno, lang: Lang::Cpp, libs: vec![], maybe_patent: false, lesson: None };
+        create(p, meta, serde_json::json!({"parts": []}), BTreeMap::from([("main.ino".into(), "void setup(){}".into())])).unwrap()
+    }
+
+    #[test]
+    fn saves_and_opens() {
+        let (_d, p) = sandbox();
+        let mut a = sample(&p);
+        assert_eq!(a.slug, "my-lamp");
+        assert_eq!(sample(&p).slug, "my-lamp-2");
+        a.files.insert("extra.h".into(), "// x".into());
+        save(&p, &a).unwrap();
+        assert_eq!(open(&p, "my-lamp").unwrap().files.len(), 2);
+        a.files.remove("extra.h");
+        save(&p, &a).unwrap();
+        assert_eq!(open(&p, "my-lamp").unwrap().files.len(), 1);
+        assert_eq!(list(&p).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn refuses_bad_projects() {
+        let (_d, p) = sandbox();
+        let mut a = sample(&p);
+        a.meta.lang = Lang::Python;
+        assert!(save(&p, &a).is_err());
+        let mut b = sample(&p);
+        b.files.insert("../../evil.py".into(), "x".into());
+        assert!(save(&p, &b).is_err());
+    }
+
+    #[test]
+    fn libraries_need_an_exact_registry_version() {
+        for bad in ["Servo", "a/b", "a/b@^1.2.0", "https://x.com/a.git@1.0.0", "a/../b@1.0.0", "a/b@1.0.0\nextra_scripts = x.py", "file:///x/y@1.0.0", "a/b@latest"] {
+            assert!(check_library(bad).is_err(), "{bad}");
+        }
+        assert!(check_library("arduino-libraries/Servo@1.2.2").is_ok());
+        assert!(check_library("adafruit/Adafruit SSD1306@2.5.13").is_ok());
+    }
+}

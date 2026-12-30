@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "monitor",
+  "description": "The serial monitor window can only talk to the board",
+  "windows": [
+    "monitor"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-settings",
+    "allow-list-ports",
+    "allow-monitor-open",
+    "allow-monitor-close",
+    "allow-monitor-send"
+  ]
+}

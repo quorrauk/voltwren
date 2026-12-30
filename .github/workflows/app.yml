@@ -1,0 +1,160 @@
+name: Voltwren
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["esp32-sim/**", "**.md"]
+  pull_request:
+  workflow_dispatch: # run by hand on main, this also publishes the release
+  schedule: [{ cron: "0 7 * * 1" }] # each Monday, look for newly found security holes
+permissions:
+  contents: read
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  screens:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-avr avr-libc arduino-core-avr
+      - run: mkdir -p /tmp/servo && curl -fsSL https://codeload.github.com/arduino-libraries/Servo/tar.gz/refs/tags/1.2.2 | tar xz -C /tmp/servo
+      - run: npx tsc --noEmit
+      - name: Compile and run every lesson, and test the checks
+        run: npm test
+      - name: Work the screens
+        run: npm run test:ui
+      - name: Test the guard against harmful libraries
+        run: pip install -q platformio==6.2.0 scons==4.8.1 && python kit/test_kit.py
+
+  known-holes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm audit --audit-level=moderate
+      - run: pip install -q pip-audit && pip-audit --disable-pip --require-hashes -r kit/requirements.txt
+      - uses: actions/cache@v4
+        with: { path: ~/.cargo/bin/cargo-audit, key: cargo-audit-1 }
+      - run: command -v cargo-audit || cargo install -q --locked cargo-audit
+      - run: cargo audit --file src-tauri/Cargo.lock
+
+  build:
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: rust-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: rust-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: npm ci
+      - run: ./kit/prepare.ps1
+      - run: node scripts/licences.mjs
+      - name: Test the core
+        run: cd src-tauri && cargo test --release
+      - name: Build the installer
+        run: npx tauri build
+      - name: Build a test copy with a debugging port, which never goes in the installer
+        run: |
+          $c = Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json -AsHashtable
+          $c.app.windows[0].additionalBrowserArgs = "--remote-debugging-port=9222"
+          @{ app = @{ windows = $c.app.windows } } | ConvertTo-Json -Depth 9 | Set-Content test.conf.json
+          New-Item handoff -ItemType Directory -Force | Out-Null
+          Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe) handoff/voltwren-setup.exe
+          npx tauri build --no-bundle --config test.conf.json
+          Copy-Item src-tauri/target/release/voltwren.exe handoff/voltwren-with-debug-port.exe
+          "{0:N0} MB installer" -f ((Get-Item handoff/voltwren-setup.exe).Length / 1MB)
+      # The account has no room for workflow artifacts, so the next jobs get the files through the cache.
+      - uses: actions/cache/save@v4
+        with: { path: handoff, key: "installer-${{ github.run_id }}-${{ github.run_attempt }}", enableCrossOsArchive: true }
+
+  use:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { check: [screens, uno, esp32, folder-with-space] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: handoff, key: "installer-${{ github.run_id }}-", restore-keys: "installer-${{ github.run_id }}-", enableCrossOsArchive: true, fail-on-cache-miss: false }
+      - name: Install the app the way a person would
+        run: |
+          Start-Process ./handoff/voltwren-setup.exe /S -Wait
+          $app = "$env:LOCALAPPDATA/Voltwren/voltwren.exe"
+          if (-not (Test-Path $app)) { throw "not installed" }
+          "APP=$app" >> $env:GITHUB_ENV
+      - name: Work the real app window
+        if: matrix.check == 'screens'
+        run: |
+          npm ci
+          Copy-Item handoff/voltwren-with-debug-port.exe $env:APP -Force
+          $p = Start-Process $env:APP -PassThru
+          foreach ($i in 1..60) { try { Invoke-RestMethod http://127.0.0.1:9222/json/version | Out-Null; break } catch { Start-Sleep 1 } }
+          Start-Sleep 2
+          node tests/app.mjs
+      - name: Build a project with nothing else installed, and simulate it
+        if: matrix.check == 'uno' || matrix.check == 'esp32'
+        run: |
+          New-Item projects -ItemType Directory | Out-Null
+          Compress-Archive "tests/projects/${{ matrix.check }}/*" projects/one.zip
+          Rename-Item projects/one.zip one.voltwren
+          # Hide the runner's own Python, compilers and PlatformIO.
+          $env:PATH = "$env:SystemRoot\System32"
+          foreach ($try in "first","second") {
+            $p = Start-Process $env:APP "--self-test","$pwd\projects","$pwd\report.txt" -Wait -PassThru
+            Write-Host "$try build: exit $($p.ExitCode)"
+            Get-Content report.txt
+            if ($p.ExitCode) { exit 1 }
+          }
+          Get-ChildItem "$env:LOCALAPPDATA\app.voltwren.ide\tools","$env:LOCALAPPDATA\app.voltwren.ide\tools\packages" -Directory -Force | ForEach-Object { "{0,6:N0} MB {1}" -f ((Get-ChildItem $_ -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB), $_.Name }
+          Write-Host ("Downloaded tools take {0:N0} MB" -f ((Get-ChildItem "$env:LOCALAPPDATA\app.voltwren.ide\tools" -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
+      - name: Build when the person's folder name has a space
+        if: matrix.check == 'folder-with-space'
+        run: |
+          $kit = Join-Path (Split-Path $env:APP) "kit"
+          $env:PLATFORMIO_CORE_DIR = "C:\Steve Land\pio"
+          $env:PLATFORMIO_SETTING_ENABLE_TELEMETRY = "no"
+          $dir = "C:\Steve Land\projects\one"
+          New-Item "$dir\src" -ItemType Directory -Force | Out-Null
+          "void setup() { Serial.begin(115200); }`nvoid loop() {}" | Set-Content "$dir\src\main.ino"
+          $bad = 0
+          foreach ($b in @("uno","atmelavr@5.3.0","uno"),@("esp32","espressif32@9.0.0","esp32dev")) {
+            "[env:$($b[0])]`nplatform = platformio/$($b[1])`nboard = $($b[2])`nframework = arduino" | Set-Content "$dir\platformio.ini"
+            & "$kit\python\python.exe" -I -u "$kit\voltwren_kit.py" pio run -d $dir -e $b[0] 2>&1 | Select-Object -Last 8
+            if ($LASTEXITCODE) { Write-Host "FAILED $($b[0])"; $bad = 1 }
+          }
+          exit $bad
+
+  # Publishing is a person's choice: run this workflow by hand on main. It publishes the exact installer it has just tested.
+  release:
+    needs: [screens, known-holes, build, use]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: handoff, key: "installer-${{ github.run_id }}-", restore-keys: "installer-${{ github.run_id }}-", enableCrossOsArchive: true }
+      - run: |
+          v=$(jq -r .version src-tauri/tauri.conf.json)
+          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v is already out"; exit 1; fi
+          mv handoff/voltwren-setup.exe "Voltwren-$v-setup.exe"
+          # The simulator's licence (GPL) asks for its full source beside the program.
+          ref=$(sed -n 's/.*QEMU_REF: //p' .github/workflows/esp32-sim.yml)
+          curl -fsSL "https://codeload.github.com/lcgamboa/qemu/tar.gz/$ref" -o qemu.tar.gz
+          tar czf esp32-simulator-source.tar.gz qemu.tar.gz esp32-sim LICENCES
+          sha256sum "Voltwren-$v-setup.exe" esp32-simulator-source.tar.gz > SHA256SUMS.txt
+          gh release create "v$v" "Voltwren-$v-setup.exe" esp32-simulator-source.tar.gz SHA256SUMS.txt --target "$GITHUB_SHA" --title "Voltwren $v" --notes-file "docs/releases/$v.md"

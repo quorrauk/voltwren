@@ -1,0 +1,5 @@
+# The Python tools inside Voltwren. Regenerate requirements.txt with:
+#   uv pip compile kit/requirements.in --generate-hashes --python-version 3.13 --python-platform windows -o kit/requirements.txt
+platformio==6.2.0
+esptool==5.7.0
+mpremote==1.29.0

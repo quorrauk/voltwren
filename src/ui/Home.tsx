@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'preact/hooks';
+import { core, type Listed } from '../bridge';
+import { blankFiles, lessonById } from '../content';
+import type { Board, Lang } from '../model/types';
+import { attempt, boardName, create, done, openLesson, page, show } from '../state';
+import { openShared } from './App';
+
+export function Home() {
+  const [all, setAll] = useState<Listed[] | null>(null);
+  const [making, setMaking] = useState(false);
+  const load = () => attempt('Your projects could not be listed', async () => setAll(await core.listProjects()));
+  useEffect(() => void load(), []);
+  const first = lessonById('learn-blink')!;
+  return (
+    <div class="page">
+      <header class="row">
+        <h1>Projects</h1>
+        <button class="go" onClick={() => setMaking(true)}>New project</button>
+        <button onClick={() => void openShared()}>Open a shared project</button>
+      </header>
+      {making && <NewProject close={() => setMaking(false)} />}
+      {all?.length === 0 && (
+        <section class="hello">
+          <h2>Make a light blink</h2>
+          <p>Your first program takes about five minutes. You don't need a board: it runs on this computer.</p>
+          <div class="row">
+            <button class="go" onClick={() => void openLesson(first)}>Start the first lesson</button>
+            <button onClick={() => (page.value = 'samples')}>Look at samples</button>
+          </div>
+        </section>
+      )}
+      <ul class="list">
+        {all?.map((p) => (
+          <li key={p.slug}>
+            <button class="open" onClick={() => void attempt('The project could not be opened', async () => show(await core.openProject(p.slug)))}>
+              <b>{p.meta.name}</b>
+              <span>{boardName(p.meta.board)}, {p.meta.lang === 'cpp' ? 'Arduino C++' : 'MicroPython'}</span>
+              <span>{when(p.changed)}</span>
+              {p.meta.lesson && done.value.has(p.meta.lesson) && <span class="ok">Finished</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+const when = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function NewProject({ close }: { close: () => void }) {
+  const [name, setName] = useState('');
+  const [board, setBoard] = useState<Board>('uno');
+  const [lang, setLang] = useState<Lang>('cpp');
+  const real: Lang = board === 'uno' ? 'cpp' : lang;
+  const meta = { name: name.trim(), board, lang: real, libs: [], maybePatent: false, lesson: null };
+  return (
+    <form class="card form" onSubmit={(e) => { e.preventDefault(); void create(meta, { parts: [] }, blankFiles(board, real)); }}>
+      <label>Name<input autofocus required maxLength={60} value={name} onInput={(e) => setName(e.currentTarget.value)} /></label>
+      <fieldset>
+        <legend>Board</legend>
+        <label><input type="radio" name="board" checked={board === 'uno'} onChange={() => setBoard('uno')} /> Arduino Uno</label>
+        <label><input type="radio" name="board" checked={board === 'esp32'} onChange={() => setBoard('esp32')} /> ESP32 (has Wi-Fi)</label>
+      </fieldset>
+      <fieldset>
+        <legend>Language</legend>
+        <label><input type="radio" name="lang" checked={real === 'cpp'} onChange={() => setLang('cpp')} /> Arduino C++</label>
+        <label><input type="radio" name="lang" disabled={board === 'uno'} checked={real === 'python'} onChange={() => setLang('python')} /> MicroPython</label>
+        {board === 'uno' && <small>The Uno is too small to run MicroPython.</small>}
+      </fieldset>
+      <div class="row">
+        <button class="go" type="submit">Make it</button>
+        <button type="button" onClick={async () => {
+          const p = await attempt('The sketch could not be opened', () => core.importSketch(board));
+          if (p) show(p);
+        }}>Open an Arduino sketch instead</button>
+        <button type="button" onClick={close}>Cancel</button>
+      </div>
+    </form>
+  );
+}

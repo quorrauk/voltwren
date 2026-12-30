@@ -1,0 +1,81 @@
+# Builds the separate, GPL-licensed ESP32 simulator and checks it with real compiled programs.
+name: ESP32 simulator
+# Run by hand when esp32-sim/ changes. Then put the checked zip in kit/ and its fingerprint in kit/prepare.ps1.
+on: workflow_dispatch
+permissions:
+  contents: write # to keep the built files on the "parts" release; the account's artifact space is full
+env:
+  # Pinned source of the simulator (GPL-2.0).
+  QEMU_REF: 1d913c12dcc73f03b511d803592183382d818fd9
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { core: [core3, core4] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install platformio==6.2.0 esptool==5.7.0
+      - run: pio settings set enable_telemetry no && pio run -d esp32-sim/firmware -e ${{ matrix.core }}
+      - name: Join the parts into one 4 MB flash image
+        run: |
+          cd esp32-sim/firmware/.pio/build/${{ matrix.core }}
+          boot=$(find ~/.platformio/packages -name boot_app0.bin | head -1)
+          esptool --chip esp32 merge-bin --pad-to-size 4MB -o "$GITHUB_WORKSPACE/flash-${{ matrix.core }}.bin" 0x1000 bootloader.bin 0x8000 partitions.bin 0xe000 "$boot" 0x10000 firmware.bin
+      - name: Store the image
+        run: |
+          gh release create proof-builds --prerelease --title "Test builds" --notes "Files made by the workflows. Not for use." || true
+          gh release upload proof-builds flash-${{ matrix.core }}.bin --clobber
+
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { shell: "msys2 {0}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            git diffutils flex bison tar
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-glib2 mingw-w64-ucrt-x86_64-pixman
+            mingw-w64-ucrt-x86_64-libgcrypt mingw-w64-ucrt-x86_64-ccache
+      # Compiling takes 20 minutes from nothing, and about 5 when most of it is unchanged.
+      - uses: actions/cache/restore@v4
+        with: { path: ccache, key: "sim-${{ github.run_id }}", restore-keys: "sim-" }
+      - name: Build
+        run: |
+          export CCACHE_DIR="$(cygpath -u "$GITHUB_WORKSPACE")/ccache" CC="ccache gcc"
+          esp32-sim/build.sh "$QEMU_REF"
+      - uses: actions/cache/save@v4
+        with: { path: ccache, key: "sim-${{ github.run_id }}" }
+      - name: Gather the program and the DLLs it needs
+        run: |
+          mkdir -p dist/roms && cp qemu/build/qemu-system-xtensa.exe dist/voltwren-esp32-sim.exe
+          cp qemu/pc-bios/esp32-v3-rom*.bin dist/roms/
+          ldd dist/voltwren-esp32-sim.exe | awk '/ucrt64/ {print $3}' | xargs -I{} cp {} dist/
+          strip dist/voltwren-esp32-sim.exe; du -sh dist; ls dist
+          # The licence asks us to give the source with the program.
+          mkdir dist/source && cp qemu/COPYING dist/COPYING.txt && cp -r esp32-sim/voltwren_host.c esp32-sim/build.sh dist/source/
+          echo "Built from https://github.com/lcgamboa/qemu at commit $QEMU_REF, with system/main.c replaced by voltwren_host.c. Build it with build.sh." > dist/source/README.txt
+          pacman -Q | grep ucrt-x86_64 > dist/source/library-versions.txt
+      - name: Store the program
+        shell: pwsh
+        run: |
+          Compress-Archive dist/* voltwren-esp32-sim-windows.zip
+          gh release upload proof-builds voltwren-esp32-sim-windows.zip --clobber
+
+  check:
+    needs: [firmware, windows]
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix: { core: [core3, core4] }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check on Windows, without MSYS2
+        run: |
+          gh release download proof-builds -p "flash-${{ matrix.core }}.bin" -p voltwren-esp32-sim-windows.zip
+          Expand-Archive voltwren-esp32-sim-windows.zip dist
+          python esp32-sim/check.py dist/voltwren-esp32-sim.exe dist/roms flash-${{ matrix.core }}.bin
