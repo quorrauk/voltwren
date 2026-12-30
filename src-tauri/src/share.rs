@@ -30,7 +30,7 @@ pub fn unzip(bytes: &[u8]) -> Res<Vec<(String, Vec<u8>)>> {
         if f.is_dir() {
             continue;
         }
-        let name = f.name().to_owned();
+        let name = f.name().map_err(bad)?.into_owned();
         let mut b = vec![];
         // The size a zip claims can be a lie, so count what really comes out.
         f.take(left + 1).read_to_end(&mut b).map_err(|_| "That file is damaged.")?;
