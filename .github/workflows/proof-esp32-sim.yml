@@ -3,7 +3,7 @@ on:
   push:
     paths: ["proofs/esp32-sim/**", ".github/workflows/proof-esp32-sim.yml"]
 permissions:
-  contents: read
+  contents: write # to attach the built files to a release; the account's artifact space is full
 env:
   # Pinned source of the simulator (GPL-2.0).
   QEMU_REF: 1d913c12dcc73f03b511d803592183382d818fd9
@@ -24,10 +24,12 @@ jobs:
           pip install esptool==5.7.0
           boot=$(find ~/.platformio/packages -name boot_app0.bin | head -1)
           esptool --chip esp32 merge-bin --pad-to-size 4MB -o "$GITHUB_WORKSPACE/flash.bin" 0x1000 bootloader.bin 0x8000 partitions.bin 0xe000 "$boot" 0x10000 firmware.bin
-      - uses: actions/upload-artifact@v4
-        with:
-          name: flash-${{ matrix.core }}
-          path: flash.bin
+      - name: Store the image
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create proof-builds --prerelease --title "Test builds" --notes "Files made by the test workflows. Not for use." || true
+          mv flash.bin flash-${{ matrix.core }}.bin
+          gh release upload proof-builds flash-${{ matrix.core }}.bin --clobber
 
   windows:
     needs: firmware
@@ -51,18 +53,24 @@ jobs:
           cp qemu/pc-bios/esp32-v3-rom*.bin dist/roms/
           ldd dist/voltwren-esp32-sim.exe | awk '/ucrt64/ {print $3}' | xargs -I{} cp {} dist/
           strip dist/voltwren-esp32-sim.exe; du -sh dist; ls dist
-      - uses: actions/download-artifact@v4
-        with: { path: flash }
+      - name: Fetch the flash images
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download proof-builds -p "flash-*.bin" -D flash
       - name: Check on Windows, without MSYS2 on the path
         shell: pwsh
         run: |
           $fail = 0
           foreach ($c in "core3","core4") {
             Write-Host "== $c"
-            python proofs/esp32-sim/check.py dist/voltwren-esp32-sim.exe dist/roms flash/flash-$c/flash.bin
+            python proofs/esp32-sim/check.py dist/voltwren-esp32-sim.exe dist/roms flash/flash-$c.bin
             if ($LASTEXITCODE) { $fail = 1 }
           }
           exit $fail
-      - uses: actions/upload-artifact@v4
+      - name: Store the program
         if: always()
-        with: { name: voltwren-esp32-sim-windows, path: dist }
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          Compress-Archive dist/* voltwren-esp32-sim-windows.zip
+          gh release upload proof-builds voltwren-esp32-sim-windows.zip --clobber
