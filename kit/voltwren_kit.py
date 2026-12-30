@@ -3,11 +3,14 @@
 Libraries come from strangers, so this file closes the three doors PlatformIO leaves open to them:
   * a library can ask for a command to run right after it is downloaded (refused here),
   * a library can pull in another one from any web address (refused here),
-  * a library can add a script to the build (reported by `scripts`, so the app can ask first).
+  * a library can add a script to the build, or settings that can run a command
+    (reported by `scripts`, so the app can ask first).
 """
 import hashlib
 import json
 import os
+import re
+import shlex
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -67,23 +70,101 @@ def manifest(folder):
     return {}
 
 
+# Compiler settings that can't start a program on this computer. Others can: "!command" runs one,
+# "${...}" is read as Python, and -B, -wrapper, -specs and -fplugin make the compiler load other programs.
+SAFE_FLAG = re.compile(
+    r"-D\w+(=[\w.,:/+-]*)?|-U\w+|-I[\w./+-]*|-L[\w./+-]*|-l[\w.+-]+|-W[\w=+-]*|-O[0-3sgz]?|-g[0-3]?"
+    r"|-std=[\w+]+|-f[a-z][\w-]*|-m[a-z][\w=-]*|[\w][\w./+-]*")
+# These characters mean something to Windows' command line or to the build tool. No real library file needs them.
+UNSAFE_NAME = re.compile(r"[$&|;^%\"<>`!\x00-\x1f]")
+JUST_TEXT = ("description", "keywords", "authors", "repository", "homepage", "examples", "license", "export")
+
+
+def flags_in(value):
+    for item in value if isinstance(value, list) else [value]:
+        try:
+            yield from shlex.split(str(item))
+        except ValueError:
+            yield str(item)
+
+
+def strings_in(value):
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield str(k)
+            yield from strings_in(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings_in(v)
+    elif isinstance(value, str):
+        yield value
+
+
+def odd_settings(folder):
+    """Settings in a library's own description files that could run something here."""
+    found = []
+    for name in ("library.json", "module.json", "mbed_lib.json"):
+        path = os.path.join(folder, name)
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            data = json.load(f)  # a damaged file stops the check, and with it the build
+        if not isinstance(data, dict):
+            raise ValueError(name + " is damaged")
+        build = data.get("build") if isinstance(data.get("build"), dict) else {}
+        for key in ("flags", "unflags"):
+            found += [f"{key}: {x}" for x in flags_in(build.get(key) or []) if not SAFE_FLAG.fullmatch(x)]
+        rest = {k: v for k, v in data.items() if k not in JUST_TEXT}
+        found += [f"{name}: {x}" for x in strings_in(rest) if "$" in x]
+    path = os.path.join(folder, "library.properties")
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                key, _, value = line.partition("=")
+                key = key.strip().lower()
+                if key == "ldflags":
+                    found += [f"ldflags: {x}" for x in flags_in(value.strip()) if not SAFE_FLAG.fullmatch(x)]
+                elif "$" in value and key not in ("author", "maintainer", "sentence", "paragraph", "url", "category"):
+                    found.append(line.strip())
+    return sorted(set(found))
+
+
+def unsafe_name(folder):
+    for _, dirs, files in os.walk(folder):
+        for n in dirs + files:
+            if UNSAFE_NAME.search(n):
+                return n
+    return None
+
+
 def scripts(project, env):
-    """Lists build scripts inside the project's libraries, one JSON object per line."""
+    """Lists what each library would run while building, one JSON object per line. No fingerprint means refuse."""
     for name, folder in libraries(project, env):
+        bad = unsafe_name(folder)
+        if bad or UNSAFE_NAME.search(name):
+            print("@script " + json.dumps({"lib": name, "sha": "", "text": f"A file has an unsafe name: {bad or name}"}))
+            continue
+        text, inside = "", True
         build = manifest(folder).get("build")
         wanted = build.get("extraScript") if isinstance(build, dict) else None
-        if not wanted:
+        if wanted:
+            path = os.path.realpath(os.path.join(folder, str(wanted)))
+            inside = path.startswith(os.path.realpath(folder) + os.sep) and os.path.isfile(path)
+            if inside:
+                with open(path, "rb") as f:
+                    raw = f.read(1_000_000)
+                text = raw.decode("utf-8", "replace")
+                if text.encode("utf-8", "replace") != raw:  # show exactly what would run, or refuse
+                    inside = False
+        odd = odd_settings(folder)
+        if odd:
+            text = "# Settings that can run commands:\n" + "".join(f"#   {x}\n" for x in odd) + text
+        if not wanted and not odd:
             continue
-        path = os.path.realpath(os.path.join(folder, str(wanted)))
-        inside = path.startswith(os.path.realpath(folder) + os.sep)
-        text = b""
-        if inside and os.path.isfile(path):
-            with open(path, "rb") as f:
-                text = f.read(200_000)
         print("@script " + json.dumps({
             "lib": name,
-            "sha": hashlib.sha256(text).hexdigest() if inside else "",
-            "text": text.decode("utf-8", "replace") if inside else "This script is outside the library's own folder.",
+            "sha": hashlib.sha256(text.encode("utf-8", "replace")).hexdigest() if inside else "",
+            "text": text if inside else "This script can't be shown, so it can't be allowed.",
         }))
     return 0
 

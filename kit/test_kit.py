@@ -67,6 +67,39 @@ class Guard(unittest.TestCase):
         self.assertEqual(found["Inside"]["text"], "print(1)")
         self.assertEqual(found["Outside"]["sha"], "")
 
+    def test_7_settings_that_run_commands_are_reported(self):
+        deps = os.path.join(self.root, ".pio", "libdeps", "uno")
+        evil = ["!calc.exe", "-DX=${__import__('os').system('calc')}", "-fplugin=evil.dll", "-wrapper cmd.exe,/c", "-Bevil",
+                "-specs=evil.specs", "@evil.txt", ["-DOK", "!calc"], "-Wl,-plugin,evil.dll"]
+        for i, f in enumerate(evil):
+            library(deps, f"Evil{i}", build={"flags": f})
+        library(deps, "Folder", build={"srcDir": "${__import__('os').system('calc')}"})
+        library(deps, "Fine", description="costs $5", build={"flags": ["-DLED_PIN=5 -Wall", "-O2", "-std=gnu++17", "-I src/include", "-fno-exceptions"]})
+        props = library(deps, "Props"); os.remove(os.path.join(props, "library.json"))
+        with open(os.path.join(props, "library.properties"), "w") as f:
+            f.write("name=Props\nldflags=-lm !calc\n")
+        found = {s["lib"]: s for s in self.scan(kit.scripts)}
+        self.assertEqual(set(found), {f"Evil{i}" for i in range(len(evil))} | {"Folder", "Props"})
+        self.assertTrue(all(len(s["sha"]) == 64 for s in found.values()))
+
+    def test_8_unsafe_file_names_and_damaged_files_are_refused(self):
+        deps = os.path.join(self.root, ".pio", "libdeps", "uno")
+        folder = library(deps, "Names")
+        open(os.path.join(folder, "a${__import__('os').getcwd()}.cpp"), "w").close()
+        self.assertEqual(self.scan(kit.scripts)[0]["sha"], "")
+        with open(os.path.join(library(deps, "Broken"), "library.json"), "w") as f:
+            f.write("{")
+        with self.assertRaises(ValueError):
+            self.scan(kit.scripts)
+
+    def test_9_the_build_tool_really_runs_such_settings(self):
+        try:
+            from SCons.Environment import Environment
+        except ImportError:
+            self.skipTest("SCons is not here")
+        Environment(tools=[]).ParseFlags("!touch " + self.mark)
+        self.assertTrue(os.path.exists(self.mark))
+
     def test_6_licences(self):
         deps = os.path.join(self.root, ".pio", "libdeps", "uno")
         library(deps, "A", license="GPL-3.0"); library(deps, "B", license="LGPL-2.1"); library(deps, "C")

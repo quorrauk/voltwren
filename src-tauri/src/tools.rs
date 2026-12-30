@@ -148,7 +148,7 @@ impl Tools {
     ) -> Res<Built> {
         let dir = self.lay_out(project, secrets)?;
         let result = self.build_in(&dir, project, approved, port, cancel, &mut line);
-        // Passwords stay in the build folder only while the build runs.
+        // The compiled program still holds them, as it does on the board itself.
         for f in ["secrets.h", "secrets.py"] {
             let _ = fs::remove_file(dir.join("src").join(f));
         }
@@ -191,7 +191,7 @@ impl Tools {
                 return Err("The libraries could not be checked, so the build was stopped.".into());
             }
             if found.iter().any(|s| s.sha.is_empty()) {
-                return Err("A library tried to run a script from outside its own folder. The build was stopped.".into());
+                return Err("A library holds a script or file that isn't safe to use. The build was stopped.".into());
             }
             found.retain(|s| !approved.iter().any(|a| a.lib == s.lib && a.sha == s.sha));
             if !found.is_empty() {
