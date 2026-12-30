@@ -205,6 +205,8 @@ impl Tools {
         if !self.job(&args, dir, cancel, |l| keep(l, line))? {
             return Ok(Built::Failed { output });
         }
+        // The tools are unpacked by now, so their downloads (gigabytes, for the ESP32) are only taking up space.
+        let _ = fs::remove_dir_all(self.core_dir().join(".cache").join("downloads"));
         let made = dir.join(".pio").join("build").join(env);
         match project.meta.board {
             Board::Uno => Ok(Built::Hex { hex: paths::read_text(&made.join("firmware.hex"), 1_000_000)? }),

@@ -116,6 +116,7 @@ jobs:
             Get-Content report.txt
             if ($p.ExitCode) { exit 1 }
           }
+          Get-ChildItem "$env:LOCALAPPDATA\app.voltwren.ide\tools","$env:LOCALAPPDATA\app.voltwren.ide\tools\packages" -Directory -Force | ForEach-Object { "{0,6:N0} MB {1}" -f ((Get-ChildItem $_ -Recurse -File -Force | Measure-Object Length -Sum).Sum / 1MB), $_.Name }
           Write-Host ("Downloaded tools take {0:N0} MB" -f ((Get-ChildItem "$env:LOCALAPPDATA\app.voltwren.ide\tools" -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
       - name: Build when the person's folder name has a space
         if: matrix.check == 'folder-with-space'

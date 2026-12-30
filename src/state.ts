@@ -236,7 +236,7 @@ export async function run() {
   problems.value = [];
   marks.value = null;
   running.value = 'building';
-  status.value = { text: p.meta.lang === 'cpp' ? 'Building… The first time takes a few minutes, while the tools for this board download.' : 'Starting…' };
+  status.value = { text: p.meta.lang === 'cpp' ? `Building… The first time takes a few minutes, while the tools for this board download${p.meta.board === 'esp32' ? ' (they need about 7 GB of space)' : ''}.` : 'Starting…' };
   try {
     await closeLine();
     if (!(await save())) return void (running.value = 'no');
