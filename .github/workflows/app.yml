@@ -1,17 +1,16 @@
 name: Voltwren
 on:
   push:
-    branches: [main, first-version]
+    branches: [main]
     paths-ignore: ["esp32-sim/**", "**.md"]
   pull_request:
+  workflow_dispatch: # run by hand on main, this also publishes the release
   schedule: [{ cron: "0 7 * * 1" }] # each Monday, look for newly found security holes
 permissions:
   contents: read
 concurrency:
   group: app-${{ github.ref }}
   cancel-in-progress: true
-env:
-  GH_TOKEN: ${{ github.token }}
 jobs:
   screens:
     if: github.event_name != 'schedule'
@@ -45,8 +44,6 @@ jobs:
   build:
     if: github.event_name != 'schedule'
     runs-on: windows-latest
-    permissions:
-      contents: write # to pass the installer to the next jobs through a release; the account's artifact space is full
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,14 +67,14 @@ jobs:
           $c = Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json -AsHashtable
           $c.app.windows[0].additionalBrowserArgs = "--remote-debugging-port=9222"
           @{ app = @{ windows = $c.app.windows } } | ConvertTo-Json -Depth 9 | Set-Content test.conf.json
-          Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe) voltwren-setup-$env:GITHUB_RUN_ID.exe
+          New-Item handoff -ItemType Directory -Force | Out-Null
+          Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe) handoff/voltwren-setup.exe
           npx tauri build --no-bundle --config test.conf.json
-          Copy-Item src-tauri/target/release/voltwren.exe voltwren-debug-port-$env:GITHUB_RUN_ID.exe
-      - name: Pass them on
-        run: |
-          gh release upload proof-builds voltwren-setup-$env:GITHUB_RUN_ID.exe voltwren-debug-port-$env:GITHUB_RUN_ID.exe --clobber
-          if ($LASTEXITCODE) { exit 1 }
-          "{0:N0} MB installer" -f ((Get-Item voltwren-setup-$env:GITHUB_RUN_ID.exe).Length / 1MB)
+          Copy-Item src-tauri/target/release/voltwren.exe handoff/voltwren-with-debug-port.exe
+          "{0:N0} MB installer" -f ((Get-Item handoff/voltwren-setup.exe).Length / 1MB)
+      # The account has no room for workflow artifacts, so the next jobs get the files through the cache.
+      - uses: actions/cache/save@v4
+        with: { path: handoff, key: "installer-${{ github.run_id }}-${{ github.run_attempt }}", enableCrossOsArchive: true }
 
   use:
     needs: build
@@ -88,10 +85,11 @@ jobs:
       matrix: { check: [screens, uno, esp32, folder-with-space] }
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: handoff, key: "installer-${{ github.run_id }}-", restore-keys: "installer-${{ github.run_id }}-", enableCrossOsArchive: true, fail-on-cache-miss: false }
       - name: Install the app the way a person would
         run: |
-          gh release download proof-builds -p "voltwren-*-$env:GITHUB_RUN_ID.exe"
-          Start-Process ./voltwren-setup-$env:GITHUB_RUN_ID.exe /S -Wait
+          Start-Process ./handoff/voltwren-setup.exe /S -Wait
           $app = "$env:LOCALAPPDATA/Voltwren/voltwren.exe"
           if (-not (Test-Path $app)) { throw "not installed" }
           "APP=$app" >> $env:GITHUB_ENV
@@ -99,7 +97,7 @@ jobs:
         if: matrix.check == 'screens'
         run: |
           npm ci
-          Copy-Item voltwren-debug-port-$env:GITHUB_RUN_ID.exe $env:APP -Force
+          Copy-Item handoff/voltwren-with-debug-port.exe $env:APP -Force
           $p = Start-Process $env:APP -PassThru
           foreach ($i in 1..60) { try { Invoke-RestMethod http://127.0.0.1:9222/json/version | Out-Null; break } catch { Start-Sleep 1 } }
           Start-Sleep 2
@@ -136,28 +134,26 @@ jobs:
           }
           exit $bad
 
-  # On main, when every check has passed and the version number is new, publish the exact installer that was tested.
+  # Publishing is a person's choice: run this workflow by hand on main. It publishes the exact installer it has just tested.
   release:
     needs: [screens, known-holes, build, use]
-    if: always() && !cancelled() && needs.build.result != 'skipped'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Publish
-        if: github.ref == 'refs/heads/main' && needs.screens.result == 'success' && needs.known-holes.result == 'success' && needs.build.result == 'success' && needs.use.result == 'success'
-        run: |
+      - uses: actions/cache/restore@v4
+        with: { path: handoff, key: "installer-${{ github.run_id }}-", restore-keys: "installer-${{ github.run_id }}-", enableCrossOsArchive: true }
+      - run: |
           v=$(jq -r .version src-tauri/tauri.conf.json)
-          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v is already out"; exit 0; fi
-          gh release download proof-builds -p "voltwren-setup-$GITHUB_RUN_ID.exe" -O "Voltwren-$v-setup.exe"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v is already out"; exit 1; fi
+          mv handoff/voltwren-setup.exe "Voltwren-$v-setup.exe"
           # The simulator's licence (GPL) asks for its full source beside the program.
           ref=$(sed -n 's/.*QEMU_REF: //p' .github/workflows/esp32-sim.yml)
           curl -fsSL "https://codeload.github.com/lcgamboa/qemu/tar.gz/$ref" -o qemu.tar.gz
           tar czf esp32-simulator-source.tar.gz qemu.tar.gz esp32-sim LICENCES
           sha256sum "Voltwren-$v-setup.exe" esp32-simulator-source.tar.gz > SHA256SUMS.txt
           gh release create "v$v" "Voltwren-$v-setup.exe" esp32-simulator-source.tar.gz SHA256SUMS.txt --target "$GITHUB_SHA" --title "Voltwren $v" --notes-file "docs/releases/$v.md"
-      - name: Clear away this run's test files
-        if: always()
-        run: |
-          for f in setup debug-port; do gh release delete-asset proof-builds "voltwren-$f-$GITHUB_RUN_ID.exe" -y || true; done

@@ -27,6 +27,6 @@ npm ci
 npx tauri dev
 ```
 
-Tests: `npm test`, then `npm run test:ui`, `python kit/test_kit.py`, and `cargo test` in `src-tauri`. GitHub runs them all, builds the installer, installs it on a clean Windows machine and uses it. When the version in `tauri.conf.json` is new and everything passes on `main`, it publishes the release.
+Tests: `npm test`, then `npm run test:ui`, `python kit/test_kit.py`, and `cargo test` in `src-tauri`. GitHub runs them all, builds the installer, installs it on a clean Windows machine and uses it. To publish a release, raise the version in `tauri.conf.json`, add notes in `docs/releases`, then run the Voltwren workflow by hand on `main`.
 
 [How it is kept secure](docs/security.md)

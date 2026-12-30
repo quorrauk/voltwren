@@ -1,8 +1,7 @@
 # Builds the separate, GPL-licensed ESP32 simulator and checks it with real compiled programs.
 name: ESP32 simulator
-on:
-  push:
-    paths: ["esp32-sim/**", ".github/workflows/esp32-sim.yml"]
+# Run by hand when esp32-sim/ changes. Then put the checked zip in kit/ and its fingerprint in kit/prepare.ps1.
+on: workflow_dispatch
 permissions:
   contents: write # to keep the built files on the "parts" release; the account's artifact space is full
 env:
