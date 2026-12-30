@@ -23,11 +23,11 @@ jobs:
           ls -la
           pip install esptool==5.7.0
           boot=$(find ~/.platformio/packages -name boot_app0.bin | head -1)
-          esptool --chip esp32 merge-bin --pad-to-size 4MB -o flash.bin 0x1000 bootloader.bin 0x8000 partitions.bin 0xe000 "$boot" 0x10000 firmware.bin
+          esptool --chip esp32 merge-bin --pad-to-size 4MB -o "$GITHUB_WORKSPACE/flash.bin" 0x1000 bootloader.bin 0x8000 partitions.bin 0xe000 "$boot" 0x10000 firmware.bin
       - uses: actions/upload-artifact@v4
         with:
           name: flash-${{ matrix.core }}
-          path: proofs/esp32-sim/firmware/.pio/build/${{ matrix.core }}/flash.bin
+          path: flash.bin
 
   windows:
     needs: firmware
