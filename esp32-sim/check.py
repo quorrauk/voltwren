@@ -14,7 +14,7 @@ def read_serial():
     for raw in p.stdout:
         line = raw.decode("utf-8", "replace").strip()
         log.append(line)
-        m = re.match(r"ms:(\d+),temp:([\d.nan-]+),dial:(\d+),button:(\d),presses:(\d+)$", line)
+        m = re.match(r"ms:(\d+),temp:([\d.nan-]+),dial:(\d+),button:(\d),presses:(\d+),mm:(\d+),typed:(\d+)$", line)
         if m:
             serial.put((time.time(), int(m[1]), float(m[2]), *map(int, m.groups()[2:])))
 
@@ -56,6 +56,14 @@ try:
     for v in (0, 1000, 2048, 4095):
         send(f"adc 34 {v}")
         r = reading(); check(f"dial at {v}", abs(r[3] - v) <= 8, str(r[3]))
+    for mm in (50, 200, 1500):
+        send(f"sonar 26 27 {mm}")
+        r = reading(); check(f"distance {mm} mm", abs(r[6] - mm) <= 5, str(r[6]))
+    send("serial 4142")
+    r = reading(); check("typed letters arrive", r[7] == 65 + 66, str(r[7]))
+    pwm = {e["gpio"]: e for _, e in events if e.get("e") == "pwm"}
+    check("dimmed light is reported", abs(pwm.get(5, {}).get("duty", 0) - 64 / 255) < 0.02, str(pwm.get(5)))
+    check("sound is reported", abs(pwm.get(18, {}).get("freq", 0) - 440) <= 3, str(pwm.get(18)))
     before = reading()[5]
     check("button up reads 1", reading()[4] == 1)
     send("pin 4 0"); r = reading()
@@ -68,10 +76,10 @@ try:
     rate = (b[1] - a[1]) / 1000 / (b[0] - a[0])
     check("runs near real speed", 0.8 < rate < 1.2, f"{rate:.2f} simulated seconds per second")
     n = len(events)
-    send("pin 99 1", "adc 34 5000", "i2c 72 250 " + "00" * 20, "rm -rf /", "x" * 5000, "pin 4 1")
+    send("pin 99 1", "adc 34 5000", "i2c 72 250 " + "00" * 20, "rm -rf /", "sonar 26 6 10", "serial 4", "x" * 5000, "pin 4 1")
     time.sleep(1)
     errs = [e for e in events[n:] if e[1].get("e") == "error"]
-    check("bad commands are refused", len(errs) == 5, f"{len(errs)} of 5")
+    check("bad commands are refused", len(errs) == 7, f"{len(errs)} of 7")
     send("quit"); p.wait(timeout=10)
     check("stops when told", p.returncode == 0, str(p.returncode))
 except Exception as e:

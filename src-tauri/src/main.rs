@@ -1,0 +1,108 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+//! Voltwren's core. The screens can't touch files, USB or other programs. They ask the core, and it decides.
+mod backup;
+mod commands;
+mod esp32sim;
+mod history;
+mod journal;
+mod paths;
+mod ports;
+mod projects;
+mod readings;
+mod secrets;
+mod settings;
+mod share;
+mod tools;
+
+use commands::*;
+use std::sync::Mutex;
+use tauri::Manager;
+
+/// Errors are plain sentences for the person at the screen.
+pub type Res<T> = Result<T, String>;
+
+pub fn hash(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The time now in UTC, such as 2026-12-30T15:00:00Z.
+pub fn now() -> String {
+    let t = time::OffsetDateTime::now_utc().replace_nanosecond(0).unwrap_or(time::OffsetDateTime::UNIX_EPOCH);
+    t.format(&time::format_description::well_known::Rfc3339).unwrap_or_default()
+}
+
+/// `--self-test <folder> <report file>`: builds every project in a folder and simulates the ESP32 one,
+/// so the automated tests exercise the installed app with no board and no clicks.
+fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
+    let tools = tools::Tools { paths: paths.clone() };
+    let mut log = String::new();
+    let mut good = true;
+    for e in std::fs::read_dir(folder).map_err(|e| e.to_string())?.flatten() {
+        let start = std::time::Instant::now();
+        let bytes = std::fs::read(e.path()).map_err(|e| e.to_string())?;
+        let project = share::import(paths, &bytes)?;
+        let cancel = tools::Cancel::default();
+        let mut result = tools.build(&project, &[("WIFI_PASSWORD".into(), "a\"b\\c".into())], &[], None, &cancel, |_| {});
+        if matches!(result, Ok(tools::Built::Ready)) {
+            result = tools.esp32_image(&project.slug, &cancel).and_then(|image| {
+                let (send, got) = std::sync::mpsc::channel();
+                let sim = esp32sim::Esp32Sim::default();
+                sim.start(paths, &image, move |k, t| { let _ = send.send((k.to_string(), t)); })?;
+                let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                let mut text = String::new();
+                while std::time::Instant::now() < end && !text.contains("SELF-TEST OK") {
+                    match got.recv_timeout(std::time::Duration::from_secs(1)) {
+                        Ok((k, t)) if k == "serial" => text.push_str(&t),
+                        Ok((k, _)) if k == "end" => break,
+                        _ => {}
+                    }
+                }
+                if text.contains("SELF-TEST OK") { Ok(tools::Built::Ready) } else { Err(format!("The simulator said: {text}")) }
+            });
+        }
+        let ok = matches!(result, Ok(tools::Built::Hex { .. } | tools::Built::Ready));
+        good &= ok;
+        let detail = if ok { String::new() } else { format!("{result:?}").replace("\\n", "\n") };
+        log.push_str(&format!("{} {} in {} s {detail}\n", if ok { "PASS" } else { "FAIL" }, project.slug, start.elapsed().as_secs()));
+    }
+    std::fs::write(report, log).map_err(|e| e.to_string())?;
+    good.then_some(()).ok_or_else(|| "failed".into())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let docs = app.path().document_dir().or_else(|_| app.path().home_dir())?;
+            let paths = paths::Paths {
+                projects: tools::plain(docs.join("Voltwren")),
+                data: tools::plain(app.path().app_local_data_dir()?),
+                kit: tools::plain(app.path().resource_dir()?.join("kit")),
+            };
+            std::fs::create_dir_all(&paths.data)?;
+            let args: Vec<String> = std::env::args().collect();
+            if let [_, flag, folder, report] = args.as_slice() {
+                if flag == "--self-test" {
+                    std::process::exit(self_test(&paths, folder, report).is_err() as i32);
+                }
+            }
+            app.manage(Core {
+                tools: tools::Tools { paths },
+                sim: Default::default(),
+                monitor: Default::default(),
+                job: Mutex::new(None),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_settings, save_settings, list_projects, create_project, open_project, save_project, delete_project,
+            import_sketch, import_shared, share_warnings, export_shared, history_list, history_keep, history_restore,
+            log_read, log_add, log_photo, log_export, run_save, run_list, run_read, secret_names, secret_set,
+            secret_delete, backup_state, backup_set_up, backup_folder, backup_now, backup_restore, build,
+            approve_scripts, upload, cancel_job, sim_start, sim_send, sim_stop, library_search, library_licences,
+            list_ports, check_board, monitor_open, monitor_close, monitor_send, monitor_window
+        ])
+        .run(tauri::generate_context!())
+        .expect("Voltwren could not start");
+}

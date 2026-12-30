@@ -1,0 +1,484 @@
+//! Everything the screen may ask for. Each command checks its input, then hands over to one module.
+use crate::esp32sim::{Esp32Sim, Input};
+use crate::paths::Paths;
+use crate::projects::{self, Board, Meta, Project};
+use crate::settings::{self, Settings};
+use crate::tools::{Built, Cancel, Script, Tools};
+use crate::{backup, history, journal, ports, readings, secrets, share, Res};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{ipc::Channel, AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+pub struct Core {
+    pub tools: Tools,
+    pub sim: Esp32Sim,
+    pub monitor: ports::Monitor,
+    /// Set while a build, upload or check runs, so two never share the board.
+    pub job: Mutex<Option<Cancel>>,
+}
+
+impl Core {
+    fn paths(&self) -> &Paths {
+        &self.tools.paths
+    }
+}
+
+struct Busy<'a>(&'a Core, Cancel);
+
+impl<'a> Busy<'a> {
+    fn start(core: &'a Core) -> Res<Self> {
+        let mut job = core.job.lock().unwrap();
+        if job.is_some() {
+            return Err("Wait for the current job to finish, or press Cancel.".into());
+        }
+        let c = Cancel::default();
+        *job = Some(c.clone());
+        Ok(Self(core, c))
+    }
+}
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        *self.0.job.lock().unwrap() = None;
+    }
+}
+
+type C<'a> = State<'a, Core>;
+type Lines = Channel<String>;
+
+fn say(lines: &Lines) -> impl FnMut(&str) + '_ {
+    |l| {
+        let _ = lines.send(l.chars().take(2000).collect());
+    }
+}
+
+// ---- settings
+
+#[tauri::command]
+pub fn get_settings(core: C) -> Settings {
+    settings::get(core.paths())
+}
+#[tauri::command]
+pub fn save_settings(core: C, settings: Settings) -> Res<()> {
+    settings::set(core.paths(), &settings)
+}
+
+// ---- projects
+
+#[tauri::command]
+pub fn list_projects(core: C) -> Res<Vec<Value>> {
+    projects::list(core.paths())
+}
+#[tauri::command]
+pub fn create_project(core: C, meta: Meta, wiring: Value, files: BTreeMap<String, String>) -> Res<Project> {
+    let p = projects::create(core.paths(), meta, wiring, files)?;
+    history::keep(core.paths(), &p.slug, "Started")?;
+    Ok(p)
+}
+#[tauri::command]
+pub fn open_project(core: C, slug: String) -> Res<Project> {
+    projects::open(core.paths(), &slug)
+}
+#[tauri::command]
+pub fn save_project(core: C, project: Project) -> Res<()> {
+    projects::save(core.paths(), &project)
+}
+#[tauri::command]
+pub fn delete_project(core: C, slug: String) -> Res<()> {
+    projects::delete(core.paths(), &slug)
+}
+
+async fn pick_file(app: &AppHandle, title: &str, kind: &str, ends: &[&str]) -> Option<PathBuf> {
+    let (send, got) = std::sync::mpsc::channel();
+    app.dialog().file().set_title(title).add_filter(kind, ends).pick_file(move |f| {
+        let _ = send.send(f);
+    });
+    tauri::async_runtime::spawn_blocking(move || got.recv().ok().flatten()).await.ok().flatten()?.into_path().ok()
+}
+
+async fn pick_save(app: &AppHandle, title: &str, name: &str, kind: &str, end: &str) -> Option<PathBuf> {
+    let (send, got) = std::sync::mpsc::channel();
+    app.dialog().file().set_title(title).set_file_name(name).add_filter(kind, &[end]).save_file(move |f| {
+        let _ = send.send(f);
+    });
+    tauri::async_runtime::spawn_blocking(move || got.recv().ok().flatten()).await.ok().flatten()?.into_path().ok()
+}
+
+/// The core shows the file window itself, so the screen can never name a file outside the project folder.
+#[tauri::command]
+pub async fn import_sketch(app: AppHandle, core: C<'_>, board: Board) -> Res<Option<Project>> {
+    let Some(f) = pick_file(&app, "Open an Arduino sketch", "Arduino sketch", &["ino"]).await else { return Ok(None) };
+    projects::import_sketch(core.paths(), &f, board).map(Some)
+}
+#[tauri::command]
+pub async fn import_shared(app: AppHandle, core: C<'_>) -> Res<Option<Project>> {
+    let Some(f) = pick_file(&app, "Open a shared project", "Voltwren project", &["voltwren"]).await else { return Ok(None) };
+    share::import(core.paths(), &crate::paths::read(&f, 100_000_000)?).map(Some)
+}
+#[tauri::command]
+pub fn share_warnings(core: C, slug: String) -> Res<Value> {
+    let p = projects::open(core.paths(), &slug)?;
+    Ok(json!({ "maybePatent": p.meta.maybe_patent, "secrets": share::find_secrets(&p) }))
+}
+#[tauri::command]
+pub async fn export_shared(app: AppHandle, core: C<'_>, slug: String) -> Res<bool> {
+    let name = format!("{}.voltwren", crate::paths::check_slug(&slug)?);
+    let Some(f) = pick_save(&app, "Share a project", &name, "Voltwren project", "voltwren").await else { return Ok(false) };
+    share::export(core.paths(), &slug, &f).map(|_| true)
+}
+
+// ---- undo history
+
+#[tauri::command]
+pub fn history_list(core: C, slug: String) -> Res<Vec<history::Entry>> {
+    history::list(core.paths(), &slug)
+}
+#[tauri::command]
+pub fn history_keep(core: C, slug: String, label: String) -> Res<()> {
+    history::keep(core.paths(), &slug, &label)
+}
+#[tauri::command]
+pub fn history_restore(core: C, slug: String, id: String) -> Res<Project> {
+    history::restore(core.paths(), &slug, &id)
+}
+
+// ---- invention log
+
+#[tauri::command]
+pub fn log_read(core: C, slug: String) -> Res<journal::Log> {
+    journal::read(core.paths(), &slug)
+}
+#[tauri::command]
+pub async fn log_add(app: AppHandle, core: C<'_>, slug: String, text: String, with_photo: bool) -> Res<Option<journal::Log>> {
+    let photo = if with_photo {
+        let Some(f) = pick_file(&app, "Add a photo", "Picture", &["jpg", "jpeg", "png", "webp"]).await else { return Ok(None) };
+        vec![f]
+    } else {
+        vec![]
+    };
+    let who = settings::get(core.paths()).who;
+    journal::add(core.paths(), &slug, &who, &text, &photo.iter().map(|p| p.as_path()).collect::<Vec<_>>()).map(Some)
+}
+#[tauri::command]
+pub fn log_photo(core: C, slug: String, file: String) -> Res<String> {
+    journal::photo(core.paths(), &slug, &file)
+}
+#[tauri::command]
+pub async fn log_export(app: AppHandle, core: C<'_>, slug: String) -> Res<bool> {
+    let name = format!("{}-evidence.zip", crate::paths::check_slug(&slug)?);
+    let Some(f) = pick_save(&app, "Save the evidence pack", &name, "Zip file", "zip").await else { return Ok(false) };
+    journal::evidence(core.paths(), &slug, &f).map(|_| true)
+}
+
+// ---- readings
+
+#[tauri::command]
+pub fn run_save(core: C, slug: String, name: String, csv: String) -> Res<()> {
+    readings::save(core.paths(), &slug, &name, &csv)
+}
+#[tauri::command]
+pub fn run_list(core: C, slug: String) -> Res<Vec<String>> {
+    readings::list(core.paths(), &slug)
+}
+#[tauri::command]
+pub fn run_read(core: C, slug: String, name: String) -> Res<String> {
+    readings::read(core.paths(), &slug, &name)
+}
+
+// ---- secrets
+
+#[tauri::command]
+pub fn secret_names(core: C) -> Vec<String> {
+    settings::private(core.paths()).secret_names
+}
+#[tauri::command]
+pub fn secret_set(core: C, name: String, value: String) -> Res<()> {
+    secrets::check_name(&name)?;
+    secrets::check_value(&value)?;
+    secrets::set("project", &name, &value)?;
+    let mut s = settings::private(core.paths());
+    if !s.secret_names.contains(&name) {
+        s.secret_names.push(name);
+        s.secret_names.sort();
+        settings::set_private(core.paths(), &s)?;
+    }
+    Ok(())
+}
+#[tauri::command]
+pub fn secret_delete(core: C, name: String) -> Res<()> {
+    secrets::check_name(&name)?;
+    secrets::delete("project", &name)?;
+    let mut s = settings::private(core.paths());
+    s.secret_names.retain(|n| *n != name);
+    settings::set_private(core.paths(), &s)
+}
+
+/// Only the secrets the code names, and only while it is being built.
+fn secrets_for(paths: &Paths, project: &Project) -> Res<Vec<(String, String)>> {
+    let mut out = vec![];
+    for name in settings::private(paths).secret_names {
+        if project.files.values().any(|t| t.contains(&name)) {
+            if let Some(v) = secrets::get("project", &name)? {
+                out.push((name, v));
+            }
+        }
+    }
+    Ok(out)
+}
+
+// ---- backup
+
+#[tauri::command]
+pub fn backup_state(core: C) -> Value {
+    json!({ "ready": backup::is_set_up(core.paths()), "folder": settings::private(core.paths()).backup_folder })
+}
+#[tauri::command(async)]
+pub fn backup_set_up(core: C, passphrase: String) -> Res<String> {
+    backup::set_up(core.paths(), &passphrase)
+}
+#[tauri::command]
+pub async fn backup_folder(app: AppHandle, core: C<'_>) -> Res<bool> {
+    let (send, got) = std::sync::mpsc::channel();
+    app.dialog().file().set_title("Pick a folder that OneDrive, Google Drive or Dropbox already copies online").pick_folder(move |f| {
+        let _ = send.send(f);
+    });
+    let f = tauri::async_runtime::spawn_blocking(move || got.recv().ok().flatten()).await.ok().flatten();
+    let Some(f) = f.and_then(|f| f.into_path().ok()) else { return Ok(false) };
+    let mut s = settings::private(core.paths());
+    s.backup_folder = Some(f);
+    settings::set_private(core.paths(), &s).map(|_| true)
+}
+#[tauri::command(async)]
+pub fn backup_now(core: C, slug: String) -> Res<String> {
+    let folder = settings::private(core.paths()).backup_folder.ok_or("Pick a backup folder first.")?;
+    if !folder.is_dir() {
+        return Err("The backup folder is not there any more. Pick it again.".into());
+    }
+    let f = backup::back_up(core.paths(), &slug, &folder)?;
+    Ok(f.file_name().unwrap_or_default().to_string_lossy().into_owned())
+}
+#[tauri::command]
+pub async fn backup_restore(app: AppHandle, core: C<'_>, key: String) -> Res<Option<String>> {
+    let Some(f) = pick_file(&app, "Open a backup", "Voltwren backup", &["vwbackup"]).await else { return Ok(None) };
+    let p = core.paths().clone();
+    tauri::async_runtime::spawn_blocking(move || backup::restore(&p, &f, &key)).await.map_err(|e| e.to_string())?.map(Some)
+}
+
+// ---- build, upload, simulate
+
+#[tauri::command(async)]
+pub fn build(core: C, slug: String, lines: Lines) -> Res<Built> {
+    let busy = Busy::start(&core)?;
+    let p = projects::open(core.paths(), &slug)?;
+    let approved = settings::private(core.paths()).approved;
+    core.tools.build(&p, &secrets_for(core.paths(), &p)?, &approved, None, &busy.1, say(&lines))
+}
+
+#[tauri::command]
+pub fn approve_scripts(core: C, scripts: Vec<Script>) -> Res<()> {
+    let mut s = settings::private(core.paths());
+    for mut x in scripts.into_iter().take(50) {
+        if x.sha.len() == 64 && !s.approved.contains(&Script { text: String::new(), ..x.clone() }) {
+            x.text.clear();
+            s.approved.push(x);
+        }
+    }
+    settings::set_private(core.paths(), &s)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Uploaded {
+    Done,
+    /// The ESP32 has no MicroPython yet. Putting it on wipes the board, so ask first.
+    NeedsMicropython,
+    Ask { scripts: Vec<Script> },
+    Failed { output: String },
+}
+
+#[tauri::command(async)]
+pub fn upload(core: C, slug: String, port: String, install_micropython: bool, lines: Lines) -> Res<Uploaded> {
+    let busy = Busy::start(&core)?;
+    let p = projects::open(core.paths(), &slug)?;
+    let port = ports::present(&port)?;
+    core.monitor.close();
+    let hidden = secrets_for(core.paths(), &p)?;
+    if p.meta.lang == projects::Lang::Python {
+        let ok = core.tools.copy_python(&p, &hidden, &port, install_micropython, &busy.1, say(&lines))?;
+        return Ok(if ok { Uploaded::Done } else { Uploaded::NeedsMicropython });
+    }
+    let approved = settings::private(core.paths()).approved;
+    Ok(match core.tools.build(&p, &hidden, &approved, Some(&port), &busy.1, say(&lines))? {
+        Built::Hex { .. } | Built::Ready => Uploaded::Done,
+        Built::Ask { scripts } => Uploaded::Ask { scripts },
+        Built::Failed { output } => Uploaded::Failed { output },
+    })
+}
+
+#[tauri::command]
+pub fn cancel_job(core: C) {
+    if let Some(c) = core.job.lock().unwrap().as_ref() {
+        c.cancel();
+    }
+}
+
+#[tauri::command(async)]
+pub fn sim_start(core: C, slug: String, events: Channel<Value>) -> Res<()> {
+    let image = {
+        let busy = Busy::start(&core)?;
+        core.tools.esp32_image(&slug, &busy.1)?
+    };
+    core.sim.start(core.paths(), &image, move |kind, text| {
+        let _ = events.send(json!([kind, text]));
+    })
+}
+#[tauri::command]
+pub fn sim_send(core: C, inputs: Vec<Input>) -> Res<()> {
+    core.sim.send(&inputs)
+}
+#[tauri::command]
+pub fn sim_stop(core: C) {
+    core.sim.stop();
+}
+
+// ---- libraries
+
+#[tauri::command(async)]
+pub fn library_search(core: C, words: String) -> Res<Vec<Value>> {
+    let ok = (2..=60).contains(&words.len()) && words.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c)) && !words.starts_with('-');
+    if !ok {
+        return Err("Search with letters and numbers only.".into());
+    }
+    let busy = Busy::start(&core)?;
+    let mut found = vec![];
+    let ok = core.tools.job(&["search", &words], &core.paths().data, &busy.1, |l| {
+        if let Some(v) = l.strip_prefix("@library ").and_then(|j| serde_json::from_str(j).ok()) {
+            found.push(v);
+        }
+    })?;
+    if !ok {
+        return Err("The library list could not be reached. Check your internet connection.".into());
+    }
+    Ok(found)
+}
+#[tauri::command(async)]
+pub fn library_licences(core: C, slug: String) -> Res<Vec<Value>> {
+    let busy = Busy::start(&core)?;
+    let p = projects::open(core.paths(), &slug)?;
+    let dir = core.paths().build_dir(&slug)?;
+    let env = if p.meta.board == Board::Uno { "uno" } else { "esp32" };
+    let mut found = vec![];
+    if dir.is_dir() {
+        let d = dir.to_str().ok_or("bad folder name")?;
+        core.tools.job(&["licences", d, env], &dir, &busy.1, |l| {
+            if let Some(v) = l.strip_prefix("@licence ").and_then(|j| serde_json::from_str(j).ok()) {
+                found.push(v);
+            }
+        })?;
+    }
+    Ok(found)
+}
+
+// ---- boards
+
+#[tauri::command]
+pub fn list_ports() -> Res<Vec<ports::Port>> {
+    ports::list()
+}
+
+#[derive(Serialize)]
+pub struct Check {
+    pub step: &'static str,
+    pub ok: bool,
+    pub say: String,
+}
+
+/// Checks cable, driver and board in turn, and stops at the first thing that is wrong.
+#[tauri::command(async)]
+pub fn check_board(core: C, port: Option<String>) -> Res<Value> {
+    let busy = Busy::start(&core)?;
+    core.monitor.close();
+    let mut steps = vec![];
+    let mut add = |step, ok, say: String| steps.push(Check { step, ok, say });
+    let found = ports::list()?;
+    let chosen = match &port {
+        Some(p) => found.iter().find(|x| x.name == *p),
+        None => found.first(),
+    };
+    let Some(port) = chosen else {
+        match ports::missing_driver() {
+            Some(d) => {
+                add("Cable", true, "Windows can see something plugged in.".into());
+                add("Driver", false, format!("Windows needs the {d} driver for this board. Install it, then unplug the board and plug it back in."));
+            }
+            None => add("Cable", false, "Windows can't see a board. Try another USB cable first: many charge but carry no data. Then try another USB socket.".into()),
+        }
+        return Ok(json!({ "steps": steps, "board": null, "port": null }));
+    };
+    add("Cable", true, format!("Found on {}.", port.name));
+    add("Driver", true, format!("Windows calls it \"{}\".", port.label));
+    let mut board = None;
+    match ports::is_uno(&port.name) {
+        Err(e) => add("Port", false, e),
+        Ok(true) => {
+            board = Some("uno");
+            add("Board", true, "An Arduino Uno answered. It is ready.".into());
+        }
+        Ok(false) => {
+            let mut chip = None;
+            let mut keep = |l: &str| {
+                if let Some(i) = l.find("ESP32") {
+                    chip.get_or_insert_with(|| l[i..].split([' ', ',', '(']).next().unwrap_or("ESP32").to_string());
+                }
+            };
+            core.tools.job(&["esp32-check", &port.name], &core.paths().data, &busy.1, &mut keep)?;
+            match chip {
+                Some(c) if ["ESP32-S2", "ESP32-S3", "ESP32-C3", "ESP32-C5", "ESP32-C6", "ESP32-H2", "ESP32-P4"].iter().any(|x| c.starts_with(x)) => {
+                    add("Board", false, format!("This is an {c}. Voltwren only knows the original ESP32 so far."));
+                }
+                Some(_) => {
+                    board = Some("esp32");
+                    add("Board", true, "An ESP32 answered. It is ready.".into());
+                }
+                None => add("Board", false, "Something is plugged in, but it did not answer as an Uno or an ESP32. On an ESP32, hold the BOOT button and check again. On an Uno, unplug anything on pins 0 and 1.".into()),
+            }
+        }
+    }
+    Ok(json!({ "steps": steps, "board": board, "port": port.name }))
+}
+
+#[tauri::command(async)]
+pub fn monitor_open(app: AppHandle, core: C, port: String, baud: u32) -> Res<()> {
+    if core.job.lock().unwrap().is_some() {
+        return Err("Wait for the upload to finish.".into());
+    }
+    let port = ports::present(&port)?;
+    let ended = app.clone();
+    core.monitor.open(&port, baud, move |t| { let _ = app.emit("serial", t); }, move |t| { let _ = ended.emit("serial-end", t); })
+}
+#[tauri::command(async)]
+pub fn monitor_close(core: C) {
+    core.monitor.close();
+}
+#[tauri::command]
+pub fn monitor_send(core: C, text: String) -> Res<()> {
+    if text.len() > 1000 {
+        return Err("That is too long to send at once.".into());
+    }
+    core.monitor.send(&text)
+}
+#[tauri::command]
+pub async fn monitor_window(app: AppHandle) -> Res<()> {
+    if let Some(w) = app.get_webview_window("monitor") {
+        return w.set_focus().map_err(|e| e.to_string());
+    }
+    tauri::WebviewWindowBuilder::new(&app, "monitor", tauri::WebviewUrl::App("index.html".into()))
+        .title("Serial monitor")
+        .inner_size(720.0, 520.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}

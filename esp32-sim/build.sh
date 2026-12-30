@@ -13,4 +13,5 @@ if command -v cygpath >/dev/null; then prefix=$(cygpath -m /c/qemu); fi
 ./configure --prefix="$prefix" --target-list=xtensa-softmmu --enable-gcrypt --enable-slirp --disable-werror \
   --disable-user --disable-docs --disable-vnc --disable-gtk --disable-sdl --disable-tools \
   --disable-guest-agent
-ninja -C build
+exe=qemu-system-xtensa; if command -v cygpath >/dev/null; then exe=$exe.exe; fi
+ninja -C build "$exe"

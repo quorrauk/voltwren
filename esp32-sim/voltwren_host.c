@@ -8,10 +8,13 @@
  *   pin <gpio 0-39> <0|1>            drive an input pin
  *   adc <gpio 32-39> <0-4095>        set the raw reading of an analogue pin
  *   i2c <addr 3-119> <reg 0-255> <hex bytes>   set a pretend I2C device's data
+ *   sonar <trig gpio> <echo gpio> <0-5000>     a distance sensor, that many mm from something
+ *   serial <hex bytes>               type into the serial monitor
  *   quit
  * The ESP32's own serial output goes to stdout. Everything else goes to stderr,
  * one JSON object per line:
  *   {"e":"pin","gpio":2,"v":1}   {"e":"dir","gpio":2,"out":1}
+ *   {"e":"pwm","gpio":2,"freq":5000,"duty":0.5}
  *   {"e":"i2cw","addr":60,"b":174}   {"e":"error","msg":"..."}
  */
 #include "qemu/osdep.h"
@@ -19,6 +22,8 @@
 #include "sysemu/sysemu.h"
 #include "sysemu/runstate.h"
 #include "hw/i2c/i2c.h"
+#include "qemu/main-loop.h"
+#include "qemu/timer.h"
 
 typedef struct {
     void (*write_pin)(int pin, int value);
@@ -34,6 +39,8 @@ typedef struct {
 void qemu_picsimlab_register_callbacks(void *arg);
 void qemu_picsimlab_set_apin(int chn, int value);
 void qemu_picsimlab_set_pin(int pin, int value);
+uint32_t *qemu_picsimlab_get_internals(int cfg);
+void qemu_picsimlab_uart_receive(const int id, const uint8_t *buf, int size);
 
 #define GPIOS 40
 #define LINE_MAX_LEN 700
@@ -51,17 +58,56 @@ static struct {
 static GMutex dev_lock;
 
 static FILE *events;
+static GMutex emit_lock;
+
+/* One distance sensor. After a pulse on trig, echo goes high for 5.8 us per mm. */
+static struct {
+    int trig, echo, mm;
+    int64_t rise, fall; /* simulated ns; 0 means no pulse is due */
+    bool high;
+    QEMUTimer *timer;
+} sonar = { -1, -1 };
+
+static void sonar_update(void *opaque)
+{
+    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    bool high = sonar.rise && now >= sonar.rise && now < sonar.fall;
+    if (high != sonar.high && sonar.echo >= 0) {
+        sonar.high = high;
+        qemu_picsimlab_set_pin(sonar.echo + 1, high);
+    }
+    if (sonar.rise && now >= sonar.fall) {
+        sonar.rise = 0;
+    } else if (sonar.rise) {
+        timer_mod(sonar.timer, now < sonar.rise ? sonar.rise : sonar.fall);
+    }
+}
+
+static void sonar_trig(int value)
+{
+    static int64_t went_high;
+    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    if (value) {
+        went_high = now;
+    } else if (now - went_high >= 8000 && !sonar.rise) {
+        /* Nothing nearer than 4 m: the real sensor gives up after 38 ms. */
+        int64_t us = sonar.mm > 4000 ? 38000 : sonar.mm * 58 / 10;
+        sonar.rise = now + 460 * 1000;
+        sonar.fall = sonar.rise + us * 1000;
+        timer_mod(sonar.timer, sonar.rise);
+    }
+}
 
 static void emit(const char *fmt, ...) G_GNUC_PRINTF(1, 2);
 static void emit(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
-    flockfile(events);
+    g_mutex_lock(&emit_lock);
     vfprintf(events, fmt, ap);
     fputc('\n', events);
     fflush(events);
-    funlockfile(events);
+    g_mutex_unlock(&emit_lock);
     va_end(ap);
 }
 
@@ -72,12 +118,18 @@ static void on_pin(int pin, int value)
         return;
     }
     last_out[gpio] = value;
+    if (gpio == sonar.trig) {
+        sonar_trig(value);
+    }
     emit("{\"e\":\"pin\",\"gpio\":%d,\"v\":%d}", gpio, value ? 1 : 0);
 }
 
 static void on_dir(int pin, int value)
 {
-    if (pin >= 1 && pin <= GPIOS) {
+    if (pin == -1 && value == -1) {
+        /* The program is about to read its pins, so bring echo up to date. */
+        sonar_update(NULL);
+    } else if (pin >= 1 && pin <= GPIOS) {
         emit("{\"e\":\"dir\",\"gpio\":%d,\"out\":%d}", pin - 1, value ? 1 : 0);
     }
 }
@@ -122,12 +174,42 @@ static void on_uart(const uint8_t id, const uint8_t value)
 {
     if (id == 0) {
         putchar(value);
-        if (value == '\n') {
+        if (value == '\n' || value == '\r' || value == ' ') {
             fflush(stdout);
         }
     }
 }
 static void on_rmt(const uint8_t c, const uint32_t cfg, const uint32_t v) { }
+
+/* Reports fading lights and sounds: which pin carries which PWM channel. */
+static void *pwm_thread(void *arg)
+{
+    static uint32_t was_freq[GPIOS];
+    static float was_duty[GPIOS];
+    for (;;) {
+        g_usleep(10000);
+        const uint32_t *out_sel = qemu_picsimlab_get_internals(2);
+        const uint32_t *conf0 = qemu_picsimlab_get_internals(4);
+        const uint32_t *hz = qemu_picsimlab_get_internals(5);
+        const float *percent = (const float *)qemu_picsimlab_get_internals(6);
+        for (int g = 0; g < GPIOS; g++) {
+            int ch = (int)(out_sel[g] & 0x1ff) - 71; /* 71-86 are the LEDC channels */
+            uint32_t freq = 0;
+            float duty = 0;
+            if (pinmap[g + 1] >= 0 && ch >= 0 && ch < 16) {
+                freq = hz[(conf0[ch] & 3) + (ch >= 8 ? 4 : 0)];
+                duty = percent[ch] / 100;
+            }
+            if (freq != was_freq[g] || duty != was_duty[g]) {
+                was_freq[g] = freq;
+                was_duty[g] = duty;
+                emit("{\"e\":\"pwm\",\"gpio\":%d,\"freq\":%u,\"duty\":%.4f}",
+                     g, freq, duty);
+            }
+        }
+    }
+    return NULL;
+}
 
 /* Whole-string decimal in [lo, hi], or false. */
 static bool num(const char *s, long lo, long hi, int *out)
@@ -169,11 +251,37 @@ static bool set_i2c(const char *addr, const char *reg, const char *hex)
     return true;
 }
 
+static bool type_serial(const char *hex)
+{
+    uint8_t b[256];
+    size_t n = strlen(hex);
+    if (n == 0 || n % 2 || n / 2 > sizeof(b)) {
+        return false;
+    }
+    for (size_t i = 0; i < n; i++) {
+        if (!g_ascii_isxdigit(hex[i])) {
+            return false;
+        }
+    }
+    for (size_t i = 0; i < n / 2; i++) {
+        b[i] = g_ascii_xdigit_value(hex[2 * i]) << 4 |
+               g_ascii_xdigit_value(hex[2 * i + 1]);
+    }
+    /* The ESP32 holds 128 bytes, so send them in small bites. */
+    for (size_t i = 0; i < n / 2; i += 32) {
+        bql_lock();
+        qemu_picsimlab_uart_receive(0, b + i, MIN(32, n / 2 - i));
+        bql_unlock();
+        g_usleep(5000);
+    }
+    return true;
+}
+
 static bool run_command(char *line)
 {
     /* GPIO 36-39 are ADC1 channels 0-3, 32-35 are channels 4-7. */
     char *w[5] = { 0 };
-    int n = 0, a, b;
+    int n = 0, a, b, mm;
     for (char *t = strtok(line, " "); t && n < 5; t = strtok(NULL, " ")) {
         w[n++] = t;
     }
@@ -189,6 +297,19 @@ static bool run_command(char *line)
     }
     if (n == 4 && !strcmp(w[0], "i2c")) {
         return set_i2c(w[1], w[2], w[3]);
+    }
+    if (n == 4 && !strcmp(w[0], "sonar") && num(w[1], 0, GPIOS - 1, &a) &&
+        num(w[2], 0, GPIOS - 1, &b) && num(w[3], 0, 5000, &mm) &&
+        pinmap[a + 1] >= 0 && pinmap[b + 1] >= 0) {
+        bql_lock();
+        sonar.trig = a;
+        sonar.echo = b;
+        sonar.mm = mm;
+        bql_unlock();
+        return true;
+    }
+    if (n == 2 && !strcmp(w[0], "serial")) {
+        return type_serial(w[1]);
     }
     return false;
 }
@@ -261,6 +382,8 @@ int main(int argc, char **argv)
         NULL
     };
     qemu_init(ARRAY_SIZE(args) - 1, (char **)args);
+    sonar.timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, sonar_update, NULL);
+    g_thread_new("pwm", pwm_thread, NULL);
     g_thread_new("commands", stdin_thread, NULL);
     return qemu_main();
 }
