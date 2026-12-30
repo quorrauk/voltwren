@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { core } from '../bridge';
+import type { Board } from '../model/types';
+import { mainFile } from '../model/types';
+import {
+  ask, attempt, boardLine, boardName, change, checkBoard, create, edit, file, findPorts, goTo, leave, lesson, messages, page, port, ports, problems, project, run, running, save, say, settings,
+  status, stop, tab, unsaved, upload, warnings, type Tab,
+} from '../state';
+import { Bench } from './Bench';
+import { Editor, explainWord } from './Editor';
+import { HelpPanel } from './Help';
+import { LessonPanel } from './Lessons';
+import { HistoryPanel, LibrariesPanel, LogPanel } from './Panels';
+import { SerialPane } from './Monitor';
+import { WiringPanel } from './Wiring';
+
+export function Workspace() {
+  const p = project.value!;
+  const busy = running.value;
+  useEffect(() => {
+    void findPorts();
+    const t = setInterval(() => running.value === 'no' && void findPorts(), 4000);
+    return () => clearInterval(t);
+  }, []);
+  const tabs: [Tab, string][] = [
+    ...(lesson.value ? [['lesson', 'Lesson'] as [Tab, string]] : []), ['bench', 'Bench'], ['wiring', 'Wiring'],
+    ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries'] as [Tab, string]] : []), ['history', 'History'], ['log', 'Log'], ['help', 'Help'],
+  ];
+  const wrong = warnings.value.filter((w) => w.level !== 'care').length;
+  return (
+    <div class="work">
+      <header class="bar">
+        <button onClick={() => void leave()}>All projects</button>
+        <div class="title"><h1>{p.meta.name}</h1><small>{boardName(p.meta.board)}, {p.meta.lang === 'cpp' ? 'Arduino C++' : 'MicroPython'}. {unsaved.value ? 'Saving…' : 'Saved'}</small></div>
+        {busy === 'no' ? <button class="go" onClick={() => void run()}>Run</button> : <button class="go stop" onClick={stop}>{busy === 'running' ? 'Stop' : 'Cancel'}</button>}
+        <button disabled={busy !== 'no' && busy !== 'running'} onClick={() => void upload()}>Upload</button>
+        {ports.value.length > 0 && (
+          <label class="port"><span class="sr">Board on</span>
+            <select value={port.value ?? ''} onChange={(e) => (port.value = e.currentTarget.value)}>{ports.value.map((x) => <option key={x.name} value={x.name}>{x.name} {x.label}</option>)}</select>
+          </label>
+        )}
+        <button disabled={busy !== 'no' && busy !== 'running'} onClick={() => void checkBoard()}>Check board</button>
+        <Menu />
+      </header>
+      <p class={`status ${status.value.bad ? 'bad' : ''}`} role="status">{status.value.text}</p>
+      <section class="code" aria-label="Code">
+        <Files />
+        <Editor />
+        {problems.value.length > 0 && (
+          <ul class="problems" aria-label="Mistakes to fix">
+            {problems.value.map((x, i) => (
+              <li key={i}>
+                <button onClick={() => { file.value = p.files[x.file] !== undefined ? x.file : file.value; goTo.value = { file: x.file, line: x.line, n: Math.random() }; }}><b>Line {x.line}{x.file !== mainFile(p.meta.lang) && ` of ${x.file}`}.</b> {x.say}</button>
+                <details><summary>What the tool said</summary><code>{x.raw}</code></details>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section class="panel">
+        <div class="tabs" role="tablist" aria-label="Tools">
+          {tabs.map(([id, name]) => (
+            <button key={id} id={`tab-${id}`} role="tab" aria-selected={tab.value === id} aria-controls="tab-body" tabIndex={tab.value === id ? 0 : -1} onClick={() => (tab.value = id)}
+              onKeyDown={(e) => {
+                const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+                if (!step) return;
+                const next = tabs[(tabs.findIndex(([x]) => x === id) + step + tabs.length) % tabs.length]![0];
+                tab.value = next;
+                document.getElementById(`tab-${next}`)?.focus();
+              }}>{name}{id === 'wiring' && wrong > 0 && <span class="count" aria-label={`${wrong} to fix`}>{wrong}</span>}</button>
+          ))}
+        </div>
+        <div id="tab-body" class="tab-body" role="tabpanel" aria-labelledby={`tab-${tab.value}`} tabIndex={0}>
+          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
+            : tab.value === 'log' ? <LogPanel key={p.slug} /> : tab.value === 'help' ? <HelpPanel /> : <Bench />}
+        </div>
+      </section>
+      <Output />
+    </div>
+  );
+}
+
+function Files() {
+  const p = project.value!;
+  const main = mainFile(p.meta.lang);
+  const names = Object.keys(p.files).sort((a, b) => (a === main ? -1 : b === main ? 1 : a.localeCompare(b)));
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const ok = /^[A-Za-z_][\w-]{0,40}\.(ino|cpp|h|py|txt)$/.test(name) && !(name in p.files);
+  return (
+    <div class="files">
+      {names.map((n) => <button key={n} aria-pressed={n === file.value} onClick={() => (file.value = n)}>{n}</button>)}
+      {adding ? (
+        <form onSubmit={(e) => { e.preventDefault(); if (!ok) return; edit({ files: { ...p.files, [name]: '' } }); file.value = name; setAdding(false); setName(''); }}>
+          <input autofocus aria-label="New file name" placeholder={p.meta.lang === 'cpp' ? 'parts.h' : 'parts.py'} value={name} onInput={(e) => setName(e.currentTarget.value)} />
+          <button disabled={!ok}>Add</button><button type="button" onClick={() => setAdding(false)}>Cancel</button>
+        </form>
+      ) : <button class="quiet" onClick={() => setAdding(true)}>Add file</button>}
+      {file.value !== main && <button class="quiet" onClick={async () => {
+        const gone = file.value;
+        if (!(await ask({ title: `Remove ${gone}?`, body: 'You can get it back from the History tab.', yes: 'Remove', no: 'Keep' }))) return;
+        await core.historyKeep(p.slug, `Before removing ${gone}`).catch(() => {});
+        const { [gone]: _, ...rest } = project.value!.files;
+        file.value = main;
+        edit({ files: rest });
+      }}>Remove this file</button>}
+      <button class="explain" onClick={explainWord} title="F1">What does this do?</button>
+    </div>
+  );
+}
+
+function Menu() {
+  const box = useRef<HTMLDetailsElement>(null);
+  const p = project.value!;
+  const act = (f: () => unknown) => () => { box.current!.open = false; void f(); };
+  const other: Board = p.meta.board === 'uno' ? 'esp32' : 'uno';
+  return (
+    <details class="menu" ref={box} onKeyDown={(e) => { if (e.key === 'Escape') box.current!.open = false; }}>
+      <summary>More</summary>
+      <div>
+        <button onClick={act(async () => {
+          await save();
+          const w = await core.shareWarnings(p.slug);
+          const text = [
+            w.maybePatent ? 'You marked this as a possible invention. In most countries, showing it to people who haven\'t agreed to keep it secret can stop you getting a patent. Talk to a patent attorney first.' : '',
+            w.secrets.length ? `These lines look like they hold a password or key: ${w.secrets.join('; ')}. Move them to Secrets first.` : '',
+            'The file holds your code, wiring and parts. Your log, saved readings and history stay here.',
+          ].filter(Boolean).join('\n\n');
+          const risky = w.maybePatent || w.secrets.length > 0;
+          if (!(await ask({ title: 'Share this project', body: text, yes: risky ? 'Share anyway' : 'Save the file', no: 'Cancel', danger: risky }))) return;
+          if (await attempt('The project was not shared', () => core.exportShared(p.slug))) say('Saved. Send that file to the other person.');
+        })}>Share…</button>
+        <button onClick={act(async () => {
+          const s = await core.backupState();
+          if (!s.ready || !s.folder) return void (page.value = 'settings');
+          await save();
+          const name = await attempt('The backup was not made', () => core.backupNow(p.slug));
+          if (name) say(`Backed up and locked: ${name}`);
+        })}>Back up now</button>
+        {p.meta.lang === 'cpp' && <button onClick={act(async () => {
+          if (await ask({ title: `Copy for ${boardName(other)}?`, body: 'Voltwren makes a new project with the same code. The two boards have different pins, so you must choose the pins again, in the code and in the wiring.', yes: 'Make the copy', no: 'Cancel' })) {
+            await create({ ...p.meta, name: `${p.meta.name} (${boardName(other)})`.slice(0, 60), board: other, lesson: null }, { parts: p.wiring.parts.map((x) => ({ ...x, pins: {} })) }, p.files);
+          }
+        })}>Copy for {boardName(other)}…</button>}
+        <button onClick={act(() => change({ theme: settings.value.theme === 'dark' ? 'light' : 'dark' }))}>{settings.value.theme === 'dark' ? 'Light colours' : 'Dark colours'}</button>
+        <button onClick={act(() => (page.value = 'settings'))}>Settings</button>
+        <button onClick={act(async () => {
+          if (!(await ask({ title: `Move "${p.meta.name}" to the Recycle Bin?`, body: 'The whole project folder goes, with its log and history. You can get it back from the Recycle Bin.', yes: 'Move it', no: 'Keep it', danger: true }))) return;
+          stop();
+          await save();
+          const ok = await attempt('The project was not deleted', async () => { await core.deleteProject(p.slug); return true; });
+          if (ok) { unsaved.value = false; await leave(); }
+        })}>Delete…</button>
+      </div>
+    </details>
+  );
+}
+
+function Output() {
+  const [which, setWhich] = useState<'serial' | 'messages'>('serial');
+  const busy = running.value;
+  useEffect(() => {
+    if (busy === 'building' || busy === 'uploading') setWhich('messages');
+    if (busy === 'running' || boardLine.value) setWhich('serial');
+  }, [busy, boardLine.value]);
+  const end = useRef<HTMLPreElement>(null);
+  useEffect(() => { if (end.current) end.current.scrollTop = end.current.scrollHeight; }, [messages.value, which]);
+  return (
+    <section class="output" aria-label="Output">
+      <div class="files">
+        <button aria-pressed={which === 'serial'} onClick={() => setWhich('serial')}>Serial monitor</button>
+        <button aria-pressed={which === 'messages'} onClick={() => setWhich('messages')}>Build messages</button>
+      </div>
+      {which === 'serial' ? <SerialPane /> : <pre class="log" ref={end} tabIndex={0}>{messages.value.join('\n') || 'Messages from building and uploading appear here.'}</pre>}
+    </section>
+  );
+}

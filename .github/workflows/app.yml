@@ -1,0 +1,134 @@
+name: Voltwren
+on:
+  push:
+    branches: [main, first-version]
+    paths-ignore: ["esp32-sim/**", "**.md"]
+  pull_request:
+  schedule: [{ cron: "0 7 * * 1" }] # each Monday, look for newly found security holes
+permissions:
+  contents: read
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  screens:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-avr avr-libc arduino-core-avr
+      - run: mkdir -p /tmp/servo && curl -fsSL https://codeload.github.com/arduino-libraries/Servo/tar.gz/refs/tags/1.2.2 | tar xz -C /tmp/servo
+      - run: npx tsc --noEmit
+      - name: Compile and run every lesson, and test the checks
+        run: npm test
+      - name: Work the screens
+        run: npm run test:ui
+      - name: Test the guard against harmful libraries
+        run: pip install -q platformio==6.2.0 && python kit/test_kit.py
+
+  known-holes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm audit --audit-level=moderate
+      - run: pip install -q pip-audit && pip-audit --disable-pip --require-hashes -r kit/requirements.txt
+      - run: cargo install -q --locked cargo-audit && cargo audit --file src-tauri/Cargo.lock
+
+  build:
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    permissions:
+      contents: write # to pass the installer to the next jobs through a release; the account's artifact space is full
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: rust-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: rust-${{ hashFiles('src-tauri/Cargo.lock') }}
+      - run: npm ci
+      - run: ./kit/prepare.ps1
+      - run: node scripts/licences.mjs
+      - name: Test the core
+        run: cd src-tauri && cargo test --release
+      - name: Build the installer
+        run: npx tauri build
+      - name: Build a test copy with a debugging port, which never goes in the installer
+        run: |
+          $c = Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json -AsHashtable
+          $c.app.windows[0].additionalBrowserArgs = "--remote-debugging-port=9222"
+          @{ app = @{ windows = $c.app.windows } } | ConvertTo-Json -Depth 9 | Set-Content test.conf.json
+          Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe) voltwren-setup.exe
+          npx tauri build --no-bundle --config test.conf.json
+          Copy-Item src-tauri/target/release/voltwren.exe voltwren-with-debug-port.exe
+      - name: Pass them on
+        run: |
+          gh release upload proof-builds voltwren-setup.exe voltwren-with-debug-port.exe --clobber
+          if ($LASTEXITCODE) { exit 1 }
+          "{0:N0} MB installer" -f ((Get-Item voltwren-setup.exe).Length / 1MB)
+
+  use:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { check: [screens, uno, esp32, folder-with-space] }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the app the way a person would
+        run: |
+          gh release download proof-builds -p voltwren-setup.exe -p voltwren-with-debug-port.exe
+          Start-Process ./voltwren-setup.exe /S -Wait
+          $app = "$env:LOCALAPPDATA/Voltwren/voltwren.exe"
+          if (-not (Test-Path $app)) { throw "not installed" }
+          "APP=$app" >> $env:GITHUB_ENV
+      - name: Work the real app window
+        if: matrix.check == 'screens'
+        run: |
+          npm ci
+          Copy-Item voltwren-with-debug-port.exe $env:APP -Force
+          $p = Start-Process $env:APP -PassThru
+          foreach ($i in 1..60) { try { Invoke-RestMethod http://127.0.0.1:9222/json/version | Out-Null; break } catch { Start-Sleep 1 } }
+          Start-Sleep 2
+          node tests/app.mjs
+      - name: Build a project with nothing else installed, and simulate it
+        if: matrix.check == 'uno' || matrix.check == 'esp32'
+        run: |
+          New-Item projects -ItemType Directory | Out-Null
+          Compress-Archive "tests/projects/${{ matrix.check }}/*" projects/one.zip
+          Rename-Item projects/one.zip one.voltwren
+          # Hide the runner's own Python, compilers and PlatformIO.
+          $env:PATH = "$env:SystemRoot\System32"
+          foreach ($try in "first","second") {
+            $p = Start-Process $env:APP "--self-test","$pwd\projects","$pwd\report.txt" -Wait -PassThru
+            Write-Host "$try build: exit $($p.ExitCode)"
+            Get-Content report.txt
+            if ($p.ExitCode) { exit 1 }
+          }
+          Write-Host ("Downloaded tools take {0:N0} MB" -f ((Get-ChildItem "$env:LOCALAPPDATA\app.voltwren.ide\tools" -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
+      - name: Build when the person's folder name has a space
+        if: matrix.check == 'folder-with-space'
+        run: |
+          $kit = Join-Path (Split-Path $env:APP) "kit"
+          $env:PLATFORMIO_CORE_DIR = "C:\Steve Land\pio"
+          $env:PLATFORMIO_SETTING_ENABLE_TELEMETRY = "no"
+          $dir = "C:\Steve Land\projects\one"
+          New-Item "$dir\src" -ItemType Directory -Force | Out-Null
+          "void setup() { Serial.begin(115200); }`nvoid loop() {}" | Set-Content "$dir\src\main.ino"
+          $bad = 0
+          foreach ($b in @("uno","atmelavr@5.3.0","uno"),@("esp32","espressif32@9.0.0","esp32dev")) {
+            "[env:$($b[0])]`nplatform = platformio/$($b[1])`nboard = $($b[2])`nframework = arduino" | Set-Content "$dir\platformio.ini"
+            & "$kit\python\python.exe" -I -u "$kit\voltwren_kit.py" pio run -d $dir -e $b[0] 2>&1 | Select-Object -Last 8
+            if ($LASTEXITCODE) { Write-Host "FAILED $($b[0])"; $bad = 1 }
+          }
+          exit $bad

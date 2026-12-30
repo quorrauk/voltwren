@@ -88,6 +88,20 @@ def scripts(project, env):
     return 0
 
 
+def search(words):
+    """Prints matching Arduino libraries as JSON. `words` is only ever a search text."""
+    from platformio.registry.client import RegistryClient
+
+    with RegistryClient() as client:
+        found = client.list_packages(words, {"types": ["library"], "frameworks": ["arduino"]}, 1)
+    for item in found.get("items", [])[:25]:
+        print("@library " + json.dumps({
+            "name": item["name"], "owner": item["owner"]["username"], "version": item["version"]["name"],
+            "description": str(item.get("description") or "")[:300],
+        }))
+    return 0
+
+
 SHARE_YOUR_CODE = ("GPL", "AGPL")
 
 
@@ -169,6 +183,7 @@ def copy_python(port, folder):
 
 JOBS = {
     "pio": lambda *a: platformio(list(a)),
+    "search": search,
     "scripts": scripts,
     "licences": licences,
     "merge": merge,

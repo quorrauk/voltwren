@@ -1,0 +1,168 @@
+// Works the screens the way a person would. The core is pretend; the simulators are real.
+import { readFile } from 'node:fs/promises';
+import { check, done, openApp, until } from './browser.mjs';
+
+const { page, errors, url, close } = await openApp();
+const hexOf = async (n) => readFile(`/tmp/voltwren-hex/${n}.hex`, 'utf8');
+const button = (name) => page.getByRole('button', { name, exact: true });
+const status = () => page.locator('.status').textContent();
+const tab = (name) => page.getByRole('tab', { name }).click();
+const log = () => page.locator('.serial .log').textContent();
+const home = async () => { await button('All projects').click(); await page.waitForSelector('.side'); };
+const lesson = async (list, title) => { await button(list).click(); await page.locator('.open', { hasText: title }).first().click(); await page.waitForSelector('.cm-content'); };
+const code = () => page.locator('.cm-content');
+const write = async (text) => { await code().click(); await page.keyboard.press('Control+a'); await page.evaluate((t) => navigator.clipboard?.writeText?.(t).catch(() => {}), ''); await page.keyboard.insertText(text); };
+const steer = (o) => page.evaluate((x) => Object.assign(window.fake.steer, x), o);
+
+// A C++ lesson, start to finish.
+await steer({ hex: { '*': await hexOf('learn-button') } });
+await lesson('Learn', '3. Use a button');
+check('the lesson explains its lines', (await page.locator('.lines li').count()) > 10);
+await page.locator('.lines button').nth(3).click();
+check('a line in the lesson finds the line in the editor', await until(async () => (await page.evaluate(() => document.querySelector('.editor').shadowRoot.activeElement?.className))?.includes('cm-content')));
+await button('Check my work').click();
+check('right code passes its check', await until(async () => (await page.locator('.marks .ok').count()) === 2 && /That works/.test(await status())), await status());
+check('a badge is earned', /Good listener/.test(await page.locator('.toast').textContent()));
+await button('Run').click();
+await tab('Bench');
+check('the Uno program runs', await until(async () => /Running/.test(await status())), await status());
+const press = button('Hold to press');
+const light = page.locator('.part-card', { has: page.getByText('Pin 13') });
+await press.focus(); await page.keyboard.down('Space');
+check('pressing the button lights the light', await until(async () => /On/.test(await light.textContent())));
+await page.keyboard.up('Space');
+check('letting go turns it off', await until(async () => /Off/.test(await light.textContent())));
+await button('Stop').click();
+check('it stops', await until(async () => (await status()) === 'Stopped.'));
+
+// Build mistakes in plain English.
+await steer({ build: { kind: 'failed', output: "src/main.ino:6:3: error: expected ';' before 'pinMode'" } });
+await button('Run').click();
+check('a build mistake is explained', await until(async () => /missing a semicolon/.test(await page.locator('.problems').textContent())));
+await page.locator('.problems button').first().click();
+await steer({ build: { kind: 'ask', scripts: [{ lib: 'Odd', sha: 'a'.repeat(64), text: 'import os' }] } });
+await button('Run').click();
+check('a library script needs a yes', await until(async () => /wants to run a script/.test(await page.locator('dialog').textContent())));
+await button("Don't allow").click();
+check('saying no stops the build', await until(async () => /not allowed/.test(await status())));
+await steer({ build: null });
+
+// Help on a word, wiring checks.
+await code().click(); await page.keyboard.press('Control+Home'); for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('F1');
+check('F1 explains the word', await until(async () => /Tells a pin whether to send power/.test(await page.locator('.command').first().textContent())));
+await tab('Wiring');
+check('the wiring matches the code', /No problems found/.test(await page.locator('.tab-body').textContent()));
+await page.locator('.parts select').first().selectOption('7');
+check('a mismatch is caught', await until(async () => /uses pin 13|never uses pin 7/.test(await page.locator('.warnings').textContent())));
+check('the diagram draws each wire', (await page.locator('.diagram .wire').count()) === (await page.locator('.connect li').count()));
+await tab('History');
+check('runs are in the history', await until(async () => (await page.locator('.tab-body li').count()) >= 1));
+await tab('Libraries');
+await page.getByLabel('Search for a library').fill('servo'); await button('Search').click(); await button('Add').click();
+check('a library keeps its exact version', await until(async () => /version 1\.2\.2/.test(await page.locator('.tab-body').textContent())));
+await button('Check licences').click();
+check('a share-your-code licence is flagged', await until(async () => /Share your code/.test(await page.locator('table').textContent())));
+await tab('Log');
+await page.getByLabel('What did you do or work out?').fill('Tried <b>two</b> buttons'); await button('Add to the log').click();
+check('the log keeps an entry as plain text', await until(async () => /<b>two<\/b>/.test(await page.locator('.entries').textContent())));
+
+// Upload and the real board.
+await steer({ board: { steps: [{ step: 'Board', ok: true, say: 'An Arduino Uno answered.' }], board: 'uno', port: 'COM3' } });
+await button('Check board').click();
+check('the board check reports', await until(async () => /Uno answered/.test(await page.locator('dialog').textContent())));
+await button('Close').click();
+await button('Upload').click();
+check('upload goes to the board that was found', await until(async () => (await page.evaluate(() => window.fake.calls)).includes('upload COM3 false')));
+await until(async () => (await page.evaluate(() => window.fake.calls)).includes('open'));
+await page.evaluate(() => window.boardSays('light:1,mood:2\nlight:3,mood:4\n'));
+await tab('Bench');
+check('the real board feeds the graph', await until(async () => (await page.locator('.strip').count()) === 2));
+await button('Save run').click();
+await page.evaluate(() => window.boardSays('light:9,mood:9\n')); await button('Save run').click();
+await page.locator('.graph form select').first().waitFor();
+await page.locator('.graph form select').first().selectOption({ index: 1 }); await page.locator('.graph form select').nth(1).selectOption({ index: 2 });
+await page.locator('.graph form button').click();
+check('two runs can be compared', await until(async () => (await page.locator('.key').count()) === 1));
+await home();
+
+// Fix the Bug, in Python, with real changes to the code.
+await lesson('Fix the Bug', 'Words are not numbers');
+await button('Check my work').click();
+check('the bug is explained in plain English', await until(async () => /can't combine text with a whole number|needs text/.test(await page.locator('.problems').textContent())), await page.locator('.work').textContent());
+await button('Give me a hint').click(); await button('Another hint').click();
+check('hints come one at a time', (await page.locator('.hints li').count()) === 2);
+const broken = await page.evaluate(() => [...window.fake.projects.values()].at(-1).files['main.py']);
+await write(broken.replace('+ button.value()', '+ str(button.value())'));
+await button('Check my work').click();
+check('the fix is confirmed', await until(async () => /Fixed!/.test(await status())), await status());
+check('the answer appears after the fix', /What was wrong/.test(await page.locator('.lesson').textContent()));
+
+// Python running live, and programs that misbehave.
+const python = async (text) => { await write(text); await button('Run').click(); };
+await python('while True:\n    pass\n');
+check('an endless loop starts', await until(async () => /Running/.test(await status())));
+await button('Stop').click();
+check('an endless loop can be stopped', await until(async () => (await status()) === 'Stopped.'));
+await python('n = 0\nwhile True:\n    n += 1\n    print("n:%d" % n)\n');
+await until(async () => /n:/.test(await log())); let t = Date.now(); await button('Stop').click(); await until(async () => (await status()) === 'Stopped.');
+check('the screen survives endless printing', Date.now() - t < 3000, `${Date.now() - t} ms`);
+await python('name = input("Name? ")\nprint("Hello " + name)\n');
+await until(async () => /Name\?/.test(await log())); await page.getByLabel('Type to your program').fill('Ada'); await button('Send').click();
+check('a program can ask a question', await until(async () => /Hello Ada/.test(await log())), await log());
+await python('x = 1\nprint(nonsense)\n');
+check('a Python mistake names its line', await until(async () => /Line 2.*doesn't know the name "nonsense"/.test(await page.locator('.problems').textContent())));
+
+// A hostile program: every way out must fail.
+const out = 'https://example.com/';
+const escapes = {
+  fetch: `js.fetch("${out}")`, XMLHttpRequest: 'js.XMLHttpRequest.new()', WebSocket: 'js.WebSocket.new("wss://example.com")', importScripts: `js.importScripts("${out}")`, indexedDB: 'js.indexedDB.open("x")',
+  'a new worker': `js.Worker.new("${out}")`, eval: 'js.eval("1")', Function: 'js.Function.new("return 1")()', 'fetch from the prototype': `js.Object.getPrototypeOf(js.globalThis).fetch("${out}")`,
+  'messages to the app': 'js.postMessage("x")', 'the core': 'js.__TAURI_INTERNALS__.invoke("list_ports")',
+};
+const seen = errors.length;
+for (const [name, call] of Object.entries(escapes)) {
+  await python(`import js\ntry:\n    r = ${call}\n    print("OPEN", r)\nexcept BaseException as e:\n    print("blocked", type(e))\nprint("over")\n`);
+  await until(async () => /over|violates/.test(await log()) || /line|Stopped at/.test(await status()));
+  const said = (await log()) + (await status());
+  check(`a program can't use ${name}`, /blocked|violates|Content Security/.test(said) && !/OPEN/.test(said), said.slice(0, 200));
+}
+errors.splice(seen); // the browser reports each blocked try
+check('the screens can\'t reach the internet', (await page.evaluate((u) => fetch(u, { mode: 'no-cors' }).then(() => 'open', () => 'blocked'), out)) === 'blocked');
+errors.splice(seen);
+
+// Settings, parts drawer, help, large text, dark, small window.
+await home();
+await button('Parts drawer').click();
+for (const x of ['Arduino Uno', 'LED light']) await page.getByLabel(x, { exact: true }).check();
+check('the drawer suggests a project', await until(async () => /You can build these now[\s\S]*Make a light blink/.test(await page.locator('.page').textContent())));
+await button('Help').click();
+await page.getByLabel('Search the help').fill('driver');
+check('the help can be searched', /no driver/.test(await page.locator('.page').textContent()));
+await button('Settings').click();
+await page.getByLabel('Name', { exact: true }).fill('wifi_password'); await page.getByLabel('Value').fill('hunter22'); await button('Save').click();
+check('a secret is stored by name', await until(async () => /WIFI_PASSWORD/.test(await page.locator('.card .plain').textContent())));
+await page.getByLabel('Passphrase, at least 12 characters').fill('four random words'); await page.getByLabel('The same again').fill('four random words'); await button('Set up backups').click();
+check('the recovery key is shown once', await until(async () => /ABCD-EFGH/.test(await page.locator('dialog').textContent())));
+await button('I have written it down').click();
+await page.getByLabel('Colours').selectOption('dark');
+await page.getByLabel('Use OpenDyslexic', { exact: false }).check();
+await page.locator('input[type=range]').first().evaluate((e) => { e.value = 200; e.dispatchEvent(new Event('change', { bubbles: true })); });
+for (const w of [1360, 720]) {
+  await page.setViewportSize({ width: w, height: 860 });
+  for (const p of ['Projects', 'Learn', 'Fix the Bug', 'Parts drawer', 'Badges', 'Help', 'Settings']) {
+    await button(p).click();
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(`${p} fits a ${w}-wide window with text at 200%`, wide <= 1, `${wide} px too wide`);
+  }
+}
+// Every control needs a name, or a screen reader can't say it.
+const nameless = await page.evaluate(() => [...document.querySelectorAll('button, input, select, textarea')].filter((e) => !(e.textContent.trim() || e.ariaLabel || e.labels?.length || e.title)).map((e) => e.outerHTML.slice(0, 80)));
+check('every control has a name', nameless.length === 0, nameless.join());
+
+await page.goto(url + '#monitor'); await page.reload();
+check('the serial monitor opens on its own', await until(async () => (await button('Connect').count()) === 1));
+// Chrome tries to style text it inserts into any editable box. The policy stops it, and the editor redraws the text anyway.
+const real = errors.filter((e) => !/^Applying inline style/.test(e));
+check('no errors behind the scenes', real.length === 0, real.slice(0, 5).join(' | '));
+await close();
+done();

@@ -165,12 +165,13 @@ impl Monitor {
         Ok(())
     }
 
-    pub fn close(&self) {
-        if let Some((stop, port, thread)) = self.0.lock().unwrap().take() {
-            stop.store(true, Ordering::Relaxed);
-            drop(port);
-            let _ = thread.join();
-        }
+    /// Says whether anything was open.
+    pub fn close(&self) -> bool {
+        let Some((stop, port, thread)) = self.0.lock().unwrap().take() else { return false };
+        stop.store(true, Ordering::Relaxed);
+        drop(port);
+        let _ = thread.join();
+        true
     }
 
     pub fn send(&self, text: &str) -> Res<()> {

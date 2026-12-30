@@ -1,0 +1,42 @@
+{
+  "name": "voltwren",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "test:ui": "vite build --mode test --outDir dist-test --logLevel warn && node tests/ui.mjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-cpp": "6.0.3",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
+    "@fontsource/atkinson-hyperlegible-mono": "6.0.1",
+    "@fontsource/atkinson-hyperlegible-next": "6.0.1",
+    "@fontsource/opendyslexic": "6.0.1",
+    "@lezer/highlight": "1.2.5",
+    "@micropython/micropython-webassembly-pyscript": "1.29.0-6",
+    "@preact/signals": "2.12.0",
+    "@tauri-apps/api": "2.13.0",
+    "avr8js": "0.21.2",
+    "codemirror": "6.0.2",
+    "preact": "11.3.0",
+    "uplot": "1.6.32"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "@types/node": "26.6.12",
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}

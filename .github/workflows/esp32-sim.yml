@@ -41,9 +41,14 @@ jobs:
             git diffutils flex bison tar
             mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-glib2 mingw-w64-ucrt-x86_64-pixman
-            mingw-w64-ucrt-x86_64-libgcrypt mingw-w64-ucrt-x86_64-libslirp
+            mingw-w64-ucrt-x86_64-libgcrypt mingw-w64-ucrt-x86_64-ccache
+      # Compiling takes 20 minutes from nothing, and about 5 when most of it is unchanged.
+      - uses: actions/cache@v4
+        with: { path: ccache, key: "sim-${{ github.run_id }}", restore-keys: "sim-" }
       - name: Build
-        run: esp32-sim/build.sh "$QEMU_REF"
+        run: |
+          export CCACHE_DIR="$(cygpath -u "$GITHUB_WORKSPACE")/ccache" CC="ccache gcc"
+          esp32-sim/build.sh "$QEMU_REF"
       - name: Gather the program and the DLLs it needs
         run: |
           mkdir -p dist/roms && cp qemu/build/qemu-system-xtensa.exe dist/voltwren-esp32-sim.exe

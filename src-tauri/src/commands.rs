@@ -46,6 +46,13 @@ impl Drop for Busy<'_> {
     }
 }
 
+/// Frees the board for another job, and tells whichever window was listening to it.
+fn free_board(app: &AppHandle, core: &Core) {
+    if core.monitor.close() {
+        let _ = app.emit("serial-end", "Voltwren needed the board for something else, so it stopped listening.");
+    }
+}
+
 type C<'a> = State<'a, Core>;
 type Lines = Channel<String>;
 
@@ -300,11 +307,11 @@ pub enum Uploaded {
 }
 
 #[tauri::command(async)]
-pub fn upload(core: C, slug: String, port: String, install_micropython: bool, lines: Lines) -> Res<Uploaded> {
+pub fn upload(app: AppHandle, core: C, slug: String, port: String, install_micropython: bool, lines: Lines) -> Res<Uploaded> {
     let busy = Busy::start(&core)?;
     let p = projects::open(core.paths(), &slug)?;
     let port = ports::present(&port)?;
-    core.monitor.close();
+    free_board(&app, &core);
     let hidden = secrets_for(core.paths(), &p)?;
     if p.meta.lang == projects::Lang::Python {
         let ok = core.tools.copy_python(&p, &hidden, &port, install_micropython, &busy.1, say(&lines))?;
@@ -398,9 +405,9 @@ pub struct Check {
 
 /// Checks cable, driver and board in turn, and stops at the first thing that is wrong.
 #[tauri::command(async)]
-pub fn check_board(core: C, port: Option<String>) -> Res<Value> {
+pub fn check_board(app: AppHandle, core: C, port: Option<String>) -> Res<Value> {
     let busy = Busy::start(&core)?;
-    core.monitor.close();
+    free_board(&app, &core);
     let mut steps = vec![];
     let mut add = |step, ok, say: String| steps.push(Check { step, ok, say });
     let found = ports::list()?;
