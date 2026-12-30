@@ -1,0 +1,84 @@
+name: "Tests 2 and 3: Windows app"
+on:
+  push:
+    paths: ["proofs/test-app/**", ".github/workflows/proof-test-app.yml"]
+permissions:
+  contents: write # to attach the installer to a release
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: proofs/test-app } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run vendor
+      - run: ./toolkit/prepare.ps1
+      - run: cargo test --release
+        working-directory: proofs/test-app/src-tauri
+      - run: npx tauri build
+      - name: Store the installer
+        run: |
+          gh release create proof-builds --prerelease --title "Test builds" --notes "Files made by the test workflows. Not for use." 2>$null
+          Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe) voltwren-test-setup.exe
+          gh release upload proof-builds voltwren-test-setup.exe --clobber
+          if ($LASTEXITCODE) { exit 1 }
+
+  use:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { check: [screen, uno, esp32, folder-with-space] }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the app the way a person would
+        run: |
+          gh release download proof-builds -p voltwren-test-setup.exe
+          Start-Process ./voltwren-test-setup.exe /S -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA/Voltwren Test/*.exe" | Where-Object Name -notlike "unins*" | Select-Object -First 1
+          if (-not $app) { throw "not installed" }
+          "APP=$($app.FullName)" >> $env:GITHUB_ENV
+      - name: Drive the real app window
+        if: matrix.check == 'screen'
+        working-directory: proofs/test-app
+        run: |
+          npm ci
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
+          Start-Process $env:APP
+          foreach ($i in 1..60) { try { Invoke-RestMethod http://127.0.0.1:9222/json/version | Out-Null; break } catch { Start-Sleep 1 } }
+          Start-Sleep 2
+          $env:APP_CDP = "http://127.0.0.1:9222"; $env:DEBUG = "1"
+          npm test
+      - name: Build a program with nothing else installed
+        if: matrix.check == 'uno' || matrix.check == 'esp32'
+        run: |
+          # Hide the runner's own Python, compilers and PlatformIO.
+          $env:PATH = "$env:SystemRoot\System32"
+          foreach ($try in "first","second") {
+            $t = Get-Date
+            $p = Start-Process $env:APP "--self-test","${{ matrix.check }}","$pwd\report.txt" -Wait -PassThru
+            Write-Host "$try build: exit $($p.ExitCode) after $([int]((Get-Date) - $t).TotalSeconds) s"
+            Get-Content report.txt -Tail 25
+            if ($p.ExitCode) { exit 1 }
+          }
+          $d = "$env:LOCALAPPDATA\app.voltwren.test"
+          Write-Host ("Tools take {0:N0} MB" -f ((Get-ChildItem $d -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
+      - name: Build when the person's folder name has a space
+        if: matrix.check == 'folder-with-space'
+        run: |
+          $py = Join-Path (Split-Path $env:APP) "tools\python\python.exe"
+          $env:PLATFORMIO_CORE_DIR = "C:\Steve Land\pio"
+          $env:PLATFORMIO_SETTING_ENABLE_TELEMETRY = "no"
+          $bad = 0
+          foreach ($b in "uno","esp32") {
+            $dir = "C:\Steve Land\projects\$b"
+            New-Item "$dir\src" -ItemType Directory -Force | Out-Null
+            Copy-Item "proofs/test-app/projects/$b.ini" "$dir\platformio.ini"
+            Copy-Item "proofs/test-app/projects/blink.cpp" "$dir\src\main.cpp"
+            & $py -I -u -m platformio run -d $dir -e $b 2>&1 | Select-Object -Last 15
+            if ($LASTEXITCODE) { Write-Host "FAILED $b"; $bad = 1 }
+          }
+          exit $bad

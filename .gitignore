@@ -1,5 +1,9 @@
 .pio/
 node_modules/
 target/
-dist/
 __pycache__/
+/dist/
+proofs/test-app/ui/vendor/
+proofs/test-app/src-tauri/tools/*
+!proofs/test-app/src-tauri/tools/.keep
+proofs/test-app/src-tauri/gen/
