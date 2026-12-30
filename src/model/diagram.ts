@@ -62,7 +62,7 @@ export function layOut(w: Wiring, board: Board): Diagram {
     for (const p of boxes[side]) {
       const cs = connections(p, board);
       const h = 30 + cs.length * ROW + 6;
-      const rows = cs.map((c, i) => ({ label: c.label, y: y + 30 + ROW / 2 + i * ROW }));
+      const rows = cs.map((c, i) => ({ label: c.via ? `${c.label} (${c.via.replace(", then", "")})` : c.label, y: y + 30 + ROW / 2 + i * ROW }));
       out.push({ part: p, x: bx, y, w: BOX_W, h, rows, side });
       cs.forEach((c, i) => {
         const power = c.to === '5V' || c.to === '3V3', gnd = c.to === 'GND';

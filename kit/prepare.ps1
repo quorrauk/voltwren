@@ -39,9 +39,10 @@ foreach ($d in "include", "libs", "Lib\test") { if (Test-Path "$out\python\$d") 
 Copy-Item "$here\voltwren_kit.py" $out
 
 # MicroPython for the ESP32 (MIT), from micropython.org.
-Get-Checked "https://micropython.org/resources/firmware/ESP32_GENERIC-20260824-v1.29.0.bin" "$out\micropython-esp32.bin" "MICROPYTHON_SHA"
+Get-Checked "https://micropython.org/resources/firmware/ESP32_GENERIC-20260824-v1.29.0.bin" "$out\micropython-esp32.bin" "e67ad6015a0a504c1fec9aa9bbf589d0432ed28e62546f4f8dd8a147f8bd95f6"
 
 # The ESP32 simulator, a separate GPL program that .github/workflows/esp32-sim.yml builds.
+if (-not (Test-Path "$here\esp32-sim.sha256")) { Write-Host "NO SIMULATOR YET"; exit 0 }
 $sim = Get-Content "$here\esp32-sim.sha256"
 gh release download proof-builds -p voltwren-esp32-sim-windows.zip -D $env:TEMP --clobber
 if ($LASTEXITCODE) { throw "the simulator could not be downloaded" }
