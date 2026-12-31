@@ -1,6 +1,6 @@
 # Voltwren
 
-A Windows app for making electronics: write the code, wire it safely, try it in a simulator, and put it on a real board. It works with the Arduino Uno and the ESP32, in Arduino C++ and MicroPython.
+A Windows app for making electronics: write the code, wire it safely, try it in a simulator, and put it on a real board. It works with the Arduino Uno (R3 and R4 WiFi), the ESP32, the XIAO ESP32-S3 and the ESP32-C3 Super Mini, in Arduino C++. MicroPython works on the original ESP32.
 
 [Get the latest release](../../releases/latest)
 
@@ -13,7 +13,7 @@ A Windows app for making electronics: write the code, wire it safely, try it in 
 | Kit | Python, PlatformIO, esptool and mpremote. The core runs them as separate programs, through one file with a fixed list of jobs. | `kit/` |
 | ESP32 simulator | QEMU with our own pin control. A separate GPL program. | `esp32-sim/` |
 
-The Uno simulator runs the real compiled program (avr8js). The ESP32 simulator runs the real compiled program (QEMU). Python runs in MicroPython itself.
+The Uno simulator runs the real compiled program (avr8js). The ESP32 simulator runs the real compiled program (QEMU). Python runs in MicroPython itself. Newer boards have a stand-in: an Uno R4 program is built again for an older Uno, and a XIAO or ESP32-C3 program is built again for an original ESP32, with a pin map that the core writes.
 
 Lessons are in `src/content/`. The tests compile and run every one, and "Check my work" uses the same goals.
 
@@ -27,6 +27,6 @@ npm ci
 npx tauri dev
 ```
 
-Tests: `npm test`, then `npm run test:ui`, `python kit/test_kit.py`, and `cargo test` in `src-tauri`. GitHub runs them all, builds the installer, installs it on a clean Windows machine and uses it. To publish a release, raise the version in `tauri.conf.json`, add notes in `docs/releases`, then run the Voltwren workflow by hand on `main`.
+Tests: `sh tests/libraries.sh` once, then `npm test`, then `npm run test:ui`, `python kit/test_kit.py`, and `cargo test` in `src-tauri`. GitHub runs them all, builds the installer, installs it on a clean Windows machine and uses it. To publish a release, raise the version in `tauri.conf.json`, add notes in `docs/releases`, then run the Voltwren workflow by hand on `main`.
 
 [How it is kept secure](docs/security.md)
