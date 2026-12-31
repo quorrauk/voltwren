@@ -7,6 +7,8 @@ import { colours, show, Wires } from './devices';
 import { NO_INPUTS, type Inputs, type Pins, type Run, type Shown, type Step } from './types';
 
 const HZ = 16_000_000;
+/** Two spare registers in the chip. A program with stops looks at one, and writes to the other. */
+const ASK = 0x3e, TELL = 0x4b;
 
 /** Reads Intel HEX. Checks every line, because a bad file must not run as a different program. */
 export function readHex(hex: string): Uint16Array {
@@ -45,6 +47,10 @@ export class Uno {
   private wires = new Wires();
   private lines = new Map<number, Line>();
   onSerial: (byte: number) => void = () => {};
+  /** Gets what the program says at each stop, when it was built with stops. */
+  onStop: (raw: string) => void = () => {};
+  private halted = false;
+  private said = '';
 
   constructor(hex: string) {
     const cpu = (this.cpu = new CPU(readHex(hex), 2048));
@@ -73,6 +79,20 @@ export class Uno {
       readByte: () => twi.completeRead(this.wires.read()),
     };
     this.ports.forEach((port, p) => port.addListener(() => this.changed(p)));
+    cpu.writeHooks[TELL] = (b) => {
+      if (b === 1) this.said = '';
+      else if (b !== 2) this.said += String.fromCharCode(b);
+      else {
+        this.halted = true;
+        this.onStop(this.said);
+      }
+    };
+  }
+
+  /** Makes the program wait at its next stop, or lets it carry on. */
+  pause(on: boolean) {
+    this.cpu.data[ASK] = on ? 1 : 0;
+    this.halted = false;
   }
 
   get ms() {
@@ -186,7 +206,7 @@ export class Uno {
   run(ms: number) {
     const cpu = this.cpu;
     const end = cpu.cycles + (ms * HZ) / 1000;
-    while (cpu.cycles < end) {
+    while (cpu.cycles < end && !this.halted) {
       avrInstruction(cpu);
       cpu.tick();
     }

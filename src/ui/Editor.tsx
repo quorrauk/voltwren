@@ -5,13 +5,13 @@ import { python } from '@codemirror/lang-python';
 import { bracketMatching, HighlightStyle, indentOnInput, indentRange, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { setDiagnostics } from '@codemirror/lint';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { EditorState } from '@codemirror/state';
-import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, hoverTooltip, keymap, lineNumbers } from '@codemirror/view';
+import { EditorState, StateEffect, StateField } from '@codemirror/state';
+import { Decoration, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, hoverTooltip, keymap, lineNumbers } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import { useEffect, useRef } from 'preact/hooks';
 import { COMMANDS, commandFor } from '../content/commands';
 import type { Lang } from '../model/types';
-import { edit, explained, file, goTo, problems, project, run, save, stop, tab, upload } from '../state';
+import { edit, explained, file, goTo, nextLine, problems, project, run, save, stepping, stop, tab, upload } from '../state';
 
 const colours = HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.modifier, t.typeName, t.standard(t.typeName)], color: 'var(--code-key)', fontWeight: '700' },
@@ -31,6 +31,7 @@ const look = EditorView.theme({
   '.cm-matchingBracket': { backgroundColor: 'var(--pick)', outline: '1px solid var(--go)' },
   '.cm-tooltip': { backgroundColor: 'var(--card)', color: 'var(--ink)', border: '1px solid var(--edge)', borderRadius: '6px', fontFamily: 'var(--sans)', maxWidth: '26rem' },
   '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--go)', color: 'var(--on-go)' },
+  '.cm-line.vw-here': { backgroundColor: 'var(--here)', boxShadow: 'inset 4px 0 0 var(--go)' },
   '.vw-tip': { padding: '8px 12px' },
   '.cm-panels': { backgroundColor: 'var(--paper)', color: 'var(--ink)' },
   '.cm-diagnostic': { padding: '6px 10px' },
@@ -46,6 +47,17 @@ const suggest = (lang: Lang) => (c: CompletionContext) => {
   if (!w || (w.from === w.to && !c.explicit)) return null;
   return { from: w.from, options: COMMANDS.filter((x) => x.lang === lang).map((x) => ({ label: x.name, detail: x.use.split('\n')[0], info: x.what, boost: 1 })) };
 };
+
+/** Marks the line a program is waiting at. */
+const setHere = StateEffect.define<number | null>();
+const here = StateField.define({
+  create: () => Decoration.none,
+  update(marks, tr) {
+    for (const e of tr.effects) if (e.is(setHere)) return e.value && e.value <= tr.state.doc.lines ? Decoration.set([Decoration.line({ class: 'vw-here' }).range(tr.state.doc.line(e.value).from)]) : Decoration.none;
+    return marks.map(tr.changes);
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
 
 let view: EditorView | null = null;
 /** "What does this do?" for the word at the cursor. */
@@ -82,7 +94,7 @@ export function Editor() {
           lineNumbers(), highlightActiveLine(), highlightActiveLineGutter(), history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(), highlightSelectionMatches(),
           lang === 'cpp' ? cpp() : name.endsWith('.py') ? python() : [],
           indentUnit.of(lang === 'cpp' ? '  ' : '    '), EditorState.tabSize.of(lang === 'cpp' ? 2 : 4),
-          syntaxHighlighting(colours), look, EditorView.lineWrapping,
+          syntaxHighlighting(colours), look, here, EditorView.lineWrapping,
           EditorView.contentAttributes.of({ 'aria-label': `Code: ${name}`, spellcheck: 'false' }),
           EditorState.languageData.of(() => [{ autocomplete: suggest(lang) }, { autocomplete: completeAnyWord }]), autocompletion(),
           hoverTooltip((vw, pos) => {
@@ -96,7 +108,7 @@ export function Editor() {
             } };
           }),
           keymap.of([
-            { key: 'Ctrl-Enter', run: () => (void run(), true) }, { key: 'Ctrl-Shift-Enter', run: () => (void upload(), true) },
+            { key: 'Ctrl-Enter', run: () => (void run(), true) }, { key: 'F10', run: () => (stepping.value ? nextLine() : void run(true), true) }, { key: 'Ctrl-Shift-Enter', run: () => (void upload(), true) },
             { key: 'Ctrl-s', run: () => (void save(), true) }, { key: 'F1', run: explainWord }, { key: 'Alt-Shift-f', run: tidy }, { key: 'Ctrl-/', run: toggleComment },
             ...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
           ]),
@@ -130,6 +142,13 @@ export function Editor() {
     });
     view.dispatch(setDiagnostics(view.state, marks));
   }, [list, name]);
+
+  const at = stepping.value?.free ? null : stepping.value?.at, line = at?.file === name ? at.line : null;
+  useEffect(() => {
+    if (!view) return;
+    const l = line && line <= view.state.doc.lines ? view.state.doc.line(line) : null;
+    view.dispatch({ effects: [setHere.of(line), ...(l ? [EditorView.scrollIntoView(l.from, { y: 'nearest', yMargin: 60 })] : [])] });
+  }, [line, name]);
 
   const go = goTo.value;
   useEffect(() => {

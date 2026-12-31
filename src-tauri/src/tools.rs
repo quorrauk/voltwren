@@ -82,7 +82,12 @@ impl Tools {
     }
 
     /// Runs one named job from kit/voltwren_kit.py and returns whether it worked.
-    pub fn job(&self, args: &[&str], cwd: &Path, cancel: &Cancel, mut line: impl FnMut(&str)) -> Res<bool> {
+    pub fn job(&self, args: &[&str], cwd: &Path, cancel: &Cancel, line: impl FnMut(&str)) -> Res<bool> {
+        self.job_with(None, args, cwd, cancel, line)
+    }
+
+    /// A job that needs a password gets it this way, because other programs can read a command line.
+    fn job_with(&self, password: Option<&str>, args: &[&str], cwd: &Path, cancel: &Cancel, mut line: impl FnMut(&str)) -> Res<bool> {
         #[cfg(windows)]
         let python = self.paths.kit.join("python").join("python.exe");
         #[cfg(not(windows))]
@@ -98,6 +103,9 @@ impl Tools {
             .env("PLATFORMIO_NO_ANSI", "true")
             .env("PYTHONUTF8", "1")
             .env("NO_COLOR", "1");
+        if let Some(p) = password {
+            cmd.env("VOLTWREN_PASSWORD", p);
+        }
         let mut child = spawn(&mut cmd)?;
         cancel.hold(Group::around(&child)?)?;
         let (send, lines) = std::sync::mpsc::channel::<String>();
@@ -126,7 +134,7 @@ impl Tools {
     }
 
     /// Copies the project into the app's own build folder, so building never changes the person's files.
-    fn lay_out(&self, project: &Project, secrets: &[(String, String)], pins: Option<&PinMap>) -> Res<PathBuf> {
+    fn lay_out(&self, project: &Project, secrets: &[(String, String)], pins: Option<&PinMap>, simulate: bool) -> Res<PathBuf> {
         let dir = self.paths.build_dir(&project.slug)?;
         let src = dir.join("src");
         let _ = fs::remove_dir_all(&src);
@@ -148,7 +156,7 @@ impl Tools {
         }
         if !secrets.is_empty() {
             match project.meta.lang {
-                Lang::Cpp => paths::write(&src.join("secrets.h"), crate::secrets::header(secrets).as_bytes())?,
+                Lang::Cpp => paths::write(&src.join("secrets.h"), crate::secrets::header(secrets, simulate).as_bytes())?,
                 Lang::Python => paths::write(&src.join("secrets.py"), crate::secrets::python(secrets).as_bytes())?,
             }
         }
@@ -166,7 +174,7 @@ impl Tools {
         mut line: impl FnMut(&str),
     ) -> Res<Built> {
         let pins = if let Goal::Simulate(p) = goal { p } else { None };
-        let dir = self.lay_out(project, secrets, pins)?;
+        let dir = self.lay_out(project, secrets, pins, matches!(goal, Goal::Simulate(_)))?;
         let result = self.build_in(&dir, project, approved, goal, cancel, &mut line);
         // The compiled program still holds them, as it does on the board itself.
         for f in ["secrets.h", "secrets.py"] {
@@ -232,6 +240,16 @@ impl Tools {
         Ok(Built::Ready)
     }
 
+    /// Sends a finished ESP32 build over Wi-Fi. The kit checks that the address is on the home network.
+    pub fn send_wireless(&self, project: &Project, address: &str, password: &str, cancel: &Cancel, line: impl FnMut(&str)) -> Res<bool> {
+        check_address(address)?;
+        let dir = self.paths.build_dir(&project.slug)?;
+        let program = dir.join(".pio").join("build").join(project.meta.board.board_env()).join("firmware.bin");
+        let core = self.core_dir();
+        let s = |p: &Path| p.to_str().map(str::to_owned).ok_or("Your Windows user folder has a name these tools can't read.");
+        self.job_with(Some(password), &["wireless", &s(&core)?, address, &s(&program)?], &dir, cancel, line)
+    }
+
     /// Joins an ESP32 build into the single image the simulator loads.
     pub fn esp32_image(&self, slug: &str, board: Board, cancel: &Cancel) -> Res<PathBuf> {
         let dir = self.paths.build_dir(slug)?;
@@ -254,7 +272,7 @@ impl Tools {
         cancel: &Cancel,
         mut line: impl FnMut(&str),
     ) -> Res<bool> {
-        let dir = self.lay_out(project, secrets, None)?;
+        let dir = self.lay_out(project, secrets, None, false)?;
         let src = dir.join("src");
         let result = (|| {
             if install {
@@ -277,6 +295,35 @@ impl Tools {
         })();
         let _ = fs::remove_file(src.join("secrets.py"));
         result
+    }
+}
+
+/// A board on the home network: four numbers from a private range, or a name that ends in .local.
+pub fn check_address(address: &str) -> Res<()> {
+    let name = address.strip_suffix(".local").is_some_and(|n| {
+        (1..=63).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !n.starts_with('-') && !n.ends_with('-')
+    });
+    let number = address.parse::<std::net::Ipv4Addr>().is_ok_and(|a| a.is_private() || a.is_link_local());
+    (name || number).then_some(()).ok_or_else(|| "That isn't an address on your home network. It looks like 192.168.1.50, or ends in .local.".into())
+}
+
+/// Opens Windows PowerShell in the project's folder, in a window of its own, for the person to type in.
+/// Nothing is passed to it, so nothing runs until they type it.
+pub fn open_terminal(folder: &Path) -> Res<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+        let root = std::env::var_os("SystemRoot").ok_or("Windows didn't say where it is.")?;
+        let shell = Path::new(&root).join("System32").join("WindowsPowerShell").join("v1.0").join("powershell.exe");
+        let mut cmd = Command::new(shell);
+        cmd.arg("-NoLogo").current_dir(folder).creation_flags(CREATE_NEW_CONSOLE);
+        cmd.spawn().map(|_| ()).map_err(|e| format!("PowerShell could not be opened: {e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = folder;
+        Err("This works on Windows.".into())
     }
 }
 
@@ -353,6 +400,16 @@ mod tests {
         assert_eq!(plain(r"\\?\C:\a b".into()), PathBuf::from(r"C:\a b"));
         assert_eq!(plain(r"C:\a".into()), PathBuf::from(r"C:\a"));
         assert_eq!(plain(r"\\?\UNC\s\x".into()), PathBuf::from(r"\\?\UNC\s\x"));
+    }
+
+    #[test]
+    fn wireless_uploads_stay_at_home() {
+        for good in ["192.168.1.50", "10.0.0.7", "172.16.3.4", "wrist-lamp.local"] {
+            assert!(check_address(good).is_ok(), "{good}");
+        }
+        for bad in ["8.8.8.8", "example.com", "-a.local", "a b.local", ".local", "x.local -p", "192.168.1.50; calc", "192.168.1", "", "a.b.local", "127.0.0.1"] {
+            assert!(check_address(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

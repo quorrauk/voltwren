@@ -4,12 +4,16 @@ import { BATTERIES, batteryHours, shoppingList } from '../model/checks';
 import { layOut } from '../model/diagram';
 import { KINDS, kindOf, LED_COLOURS, lightsOn, type Terminal } from '../model/parts';
 import type { Board, Part } from '../model/types';
-import { project, setWiring, settings, warnings } from '../state';
+import { ledOhms, ohmsText, RESISTORS } from '../model/sums';
+import { pickedPart, project, setWiring, warnings } from '../state';
+import { Diagram } from './Diagram';
+import { SumsCard } from './Sums';
 
 export function WiringPanel() {
   const p = project.value!;
   const parts = p.wiring.parts;
   const d = layOut(p.wiring, p.meta.board);
+  const shown = parts.find((x) => x.id === pickedPart.value);
   const change = (id: string, f: (x: Part) => Part) => setWiring({ parts: parts.map((x) => (x.id === id ? f(x) : x)) });
   const add = (kind: string) => {
     const k = kindOf(kind);
@@ -39,25 +43,9 @@ export function WiringPanel() {
         <>
           <h2>Wiring diagram</h2>
           <div class="scrolls" tabIndex={0}>
-            <svg class={`diagram ${settings.value.wirePatterns ? 'patterns' : ''}`} viewBox={`0 0 ${d.width} ${d.height}`} width={d.width} role="img" aria-label="Wiring diagram. The same connections are listed below.">
-              <rect x={d.board.x} y={d.board.y} width={d.board.w} height={d.board.h} rx="8" class={`pcb ${BOARDS[p.meta.board].family}`} />
-              <text class="board-name" x={d.board.x + d.board.w / 2} y={d.board.y + d.board.h / 2} text-anchor="middle">{BOARDS[p.meta.board].short}</text>
-              {d.wires.map((w) => <polyline key={`u${w.n}`} class="under" points={w.points.map((q) => q.join()).join(' ')} />)}
-              {d.wires.map((w) => <polyline key={w.n} class={`wire ${w.colour} s${w.shade}`} points={w.points.map((q) => q.join()).join(' ')} />)}
-              {d.pins.map((q, i) => <g key={i} class={q.used ? 'pin used' : 'pin'}><rect x={q.x - 4} y={q.y - 4} width="8" height="8" /><text x={q.side === 'left' ? q.x + 9 : q.x - 9} y={q.y + 4} text-anchor={q.side === 'left' ? 'start' : 'end'}>{q.id}</text></g>)}
-              {d.boxes.map((b) => (
-                <g key={b.part.id} class="box">
-                  <rect x={b.x + 1} y={b.y} width={b.w - 2} height={b.h} rx="6" />
-                  <text class="name" x={b.x + 12} y={b.y + 20}>{b.part.name.slice(0, 24)}</text>
-                  {b.rows.map((r) => <text key={r.y} x={b.side === 'left' ? b.x + b.w - 10 : b.x + 10} y={r.y + 4} text-anchor={b.side === 'left' ? 'end' : 'start'}>{r.label}</text>)}
-                </g>
-              ))}
-              {d.wires.map((w) => {
-                const [x, y] = w.points[0]!, dir = w.points[1]![0] > x ? 1 : -1;
-                return <g key={`n${w.n}`} class="tag"><circle cx={x + dir * 12} cy={y} r="8" /><text x={x + dir * 12} y={y + 3.5} text-anchor="middle">{w.n}</text></g>;
-              })}
-            </svg>
+            <Diagram d={d} board={p.meta.board} picked={pickedPart.value} pick={(id) => (pickedPart.value = pickedPart.value === id ? null : id)} />
           </div>
+          {shown ? <section class="sums-box" aria-live="polite"><h2>The sums for {shown.name}</h2><SumsCard x={shown} /></section> : <small>Click a part to see its volts, its mA and the working.</small>}
           <h2>Connect it up</h2>
           <p>Unplug the board first. Tick each wire as you go.</p>
           <ol class="connect">{d.wires.map((w) => (
@@ -83,6 +71,7 @@ function PartRow({ x, board, change, remove }: { x: Part; board: Board; change: 
       ))}
       {x.kind === 'led' && <label>Colour<select value={x.options?.colour ?? 'red'} onChange={(e) => opt('colour', e.currentTarget.value)}>{Object.keys(LED_COLOURS).map((c) => <option key={c}>{c}</option>)}</select></label>}
       {x.kind === 'led' && <label class="tick"><input type="checkbox" checked={x.options?.resistor !== 'no'} onChange={(e) => opt('resistor', e.currentTarget.checked ? 'yes' : 'no')} /> has a resistor</label>}
+      {x.kind === 'led' && x.options?.resistor !== 'no' && <label>Resistor<select value={String(ledOhms(x))} onChange={(e) => opt('ohms', e.currentTarget.value)}>{[...new Set([...RESISTORS, ledOhms(x)])].sort((a, b) => a - b).map((r) => <option key={r} value={r}>{ohmsText(r)}</option>)}</select></label>}
       {x.kind === 'strip' && <label>Lights<input type="number" min={1} max={256} value={x.options?.lights ?? '8'} onChange={(e) => opt('lights', String(lightsOn({ ...x, options: { lights: e.currentTarget.value } })))} /></label>}
       {k.power === 'pick' && <label>Runs from<select value={x.options?.power ?? '5'} onChange={(e) => opt('power', e.currentTarget.value)}><option value="3.3">3.3 V</option><option value="5">5 V</option>{x.kind === 'other' && <option value="12">12 V</option>}</select></label>}
       <button onClick={remove} aria-label={`Remove ${x.name}`}>Remove</button>

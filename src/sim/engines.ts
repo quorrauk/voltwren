@@ -4,9 +4,10 @@ import wasmUrl from '@micropython/micropython-webassembly-pyscript/micropython.w
 import { core, sentence, type SimInput } from '../bridge';
 import boardPy from './board.py?raw';
 import { colours, show, Wires } from './devices';
-import { MEMORY_BYTES, typeText, writeInputs } from './memory';
+import { MEMORY_BYTES, pauseProgram, typeText, writeInputs } from './memory';
 import pythonWorker from './python.worker?worker&url';
 import type { Inputs, Pins, Run, Shown, Step } from './types';
+import { pythonStops, readStop, realLines, takeStops, type At, type Stepped } from '../model/steps';
 import { DARK, DISPLAY_ADDRESS, MOTION_ADDRESS, OLED_ADDRESS } from './types';
 import unoWorker from './uno.worker?worker&url';
 import { moveInputs } from './world';
@@ -16,12 +17,16 @@ export interface Hear {
   state(pins: Pins, shown: Shown): void;
   /** Text the program printed, with its time in ms where the simulator knows it. */
   text(t: string, ms?: number): void;
+  /** The program is waiting at this line. */
+  at(at: At): void;
   /** `error` is the program's own message, or null if it finished or was stopped. */
   ended(error: string | null): void;
 }
 export interface Engine {
   set(i: Inputs): void;
   type(text: string): void;
+  /** Makes a program with stops wait at its next line, or lets it carry on. Waiting already? Then it moves on one line. */
+  pause(on: boolean): void;
   stop(): void;
 }
 
@@ -44,7 +49,7 @@ function isolated(url: string): { worker: Worker; ready: Promise<void> } {
   return { worker, ready };
 }
 
-export function startUno(hex: string, inputs: Inputs, hear: Hear): Engine {
+export function startUno(hex: string, inputs: Inputs, hear: Hear, steps: Stepped | null = null): Engine {
   const { worker, ready } = isolated(unoWorker);
   let now = inputs, over = false;
   const stop = (e: string | null) => {
@@ -61,18 +66,24 @@ export function startUno(hex: string, inputs: Inputs, hear: Hear): Engine {
       else if (m.t === 'state') {
         hear.state(m.pins, m.shown);
         if (m.text) hear.text(String(m.text), m.ms);
+      } else if (m.t === 'at') {
+        const at = steps && readStop(String(m.raw), steps);
+        if (at) hear.at(at);
       } else if (m.t === 'error') stop(String(m.message));
     };
-    worker.postMessage({ t: 'start', hex, inputs: now });
+    worker.postMessage({ t: 'start', hex, inputs: now, paused: !!steps });
   }, (e) => stop(sentence(e)));
-  return { set: (i) => { now = i; worker.postMessage({ t: 'inputs', inputs: i }); }, type: (text) => worker.postMessage({ t: 'type', text }), stop: () => stop(null) };
+  return { set: (i) => { now = i; worker.postMessage({ t: 'inputs', inputs: i }); }, type: (text) => worker.postMessage({ t: 'type', text }), pause: (on) => worker.postMessage({ t: 'pause', on }), stop: () => stop(null) };
 }
 
-export function startPython(files: Record<string, string>, inputs: Inputs, hear: Hear): Engine {
+export function startPython(files: Record<string, string>, inputs: Inputs, hear: Hear, stepping = false): Engine {
+  const made = stepping ? pythonStops(files['main.py'] ?? '') : null;
+  if (made) files = { ...files, 'main.py': made.code };
   const { worker, ready } = isolated(pythonWorker);
   const memory = new SharedArrayBuffer(MEMORY_BYTES);
   const mem = new Int32Array(memory);
   writeInputs(mem, inputs);
+  if (made) pauseProgram(mem, true);
   const pins: Pins = {};
   let shown = DARK, over = false, dirty = false;
   const tell = () => {
@@ -93,7 +104,8 @@ export function startPython(files: Record<string, string>, inputs: Inputs, hear:
       else if (m.t === 'out') hear.text(String(m.text), m.ms);
       else if (m.t === 'pin') pins[m.n] = { level: m.level, freq: m.freq, duty: m.duty };
       else if (m.t === 'shown') shown = m.shown;
-      else if (m.t === 'error') return stop(String(m.message));
+      else if (m.t === 'at') hear.at({ file: 'main.py', line: Number(m.line), values: String(m.values).split('\x1e').filter(Boolean).map((v) => v.split('\x1f') as [string, string]) });
+      else if (m.t === 'error') return stop(made ? realLines(String(m.message), made.lines) : String(m.message));
       else if (m.t === 'ended') return stop(null);
       if (!dirty) {
         dirty = true;
@@ -102,7 +114,7 @@ export function startPython(files: Record<string, string>, inputs: Inputs, hear:
     };
     worker.postMessage({ t: 'start', mjs: full(mjsUrl), wasm: full(wasmUrl), boardPy, files, memory });
   }, (e) => stop(sentence(e)));
-  return { set: (i) => writeInputs(mem, i), type: (t) => typeText(mem, t), stop: () => stop(null) };
+  return { set: (i) => writeInputs(mem, i), type: (t) => typeText(mem, t), pause: (on) => pauseProgram(mem, on), stop: () => stop(null) };
 }
 
 /** What the ESP32 program needs to hear, leaving out anything that hasn't changed. */
@@ -126,17 +138,20 @@ export function esp32Lines(i: Inputs, was: Map<string, string>): SimInput[] {
   }).map(([, v]) => v);
 }
 
+/** Two pins an original ESP32 has inside but no board brings out. A program with stops looks at them. */
+const ASK = 37, MOVE = 38;
 /** `standIn` says which simulator pin plays each of the board's pins, when they differ. */
-export function startEsp32(slug: string, standIn: Record<number, number> | null, inputs: Inputs, hear: Hear): Engine {
+export function startEsp32(slug: string, standIn: Record<number, number> | null, inputs: Inputs, hear: Hear, steps: Stepped | null = null): Engine {
   const pins: Pins = {}, wires = new Wires(), was = new Map<string, string>(), { motion } = wires;
   const back = standIn && Object.fromEntries(Object.entries(standIn).map(([mine, its]) => [its, Number(mine)]));
   const pwm = new Set<number>();
   let strips: Shown['strips'] = {};
+  let rest = '', moved = false;
   let over = false, dirty = false, up = false, asleep = true, now = inputs;
   const send = (i: Inputs) => {
     now = i;
     if (!up) return;
-    const lines = esp32Lines(moveInputs(i, standIn), was);
+    const lines = esp32Lines(moveInputs(i, standIn), was).filter((x) => !(steps && x.t === 'pin' && (x.gpio === ASK || x.gpio === MOVE)));
     if (i.motion) {
       const from = asleep ? 0 : 0x3a;
       motion.set(i.motion);
@@ -162,9 +177,20 @@ export function startEsp32(slug: string, standIn: Record<number, number> | null,
     over = true;
     hear.ended(e);
   };
+  const pause = (on: boolean) => {
+    moved = !moved;
+    core.simSend([{ t: 'pin', gpio: ASK, level: !on }, { t: 'pin', gpio: MOVE, level: moved }]).catch(() => {});
+  };
   core.simStart(slug, (kind, text) => {
     if (over) return;
-    if (kind === 'serial') return hear.text(text);
+    if (kind === 'serial') {
+      if (!steps) return hear.text(text);
+      const got = takeStops(rest + text);
+      rest = got.rest;
+      if (got.text) hear.text(got.text);
+      const at = got.stops.length ? readStop(got.stops.at(-1)!, steps) : null;
+      return void (at && hear.at(at));
+    }
     if (kind === 'end') return end('The simulator stopped by itself.');
     let m;
     try { m = JSON.parse(text); } catch { return; }
@@ -188,8 +214,8 @@ export function startEsp32(slug: string, standIn: Record<number, number> | null,
         if (!over) hear.state({ ...pins }, show(wires, strips));
       });
     }
-  }).then(() => { up = true; send(now); hear.started(); }, (e) => end(sentence(e)));
-  return { set: send, type: (text) => void core.simSend([{ t: 'serial', text }]).catch(() => {}), stop: () => { core.simStop(); end(null); } };
+  }).then(() => { up = true; if (steps) core.simSend([{ t: 'pin', gpio: ASK, level: false }, { t: 'pin', gpio: MOVE, level: false }]).catch(() => {}); send(now); hear.started(); }, (e) => end(sentence(e)));
+  return { set: send, type: (text) => void core.simSend([{ t: 'serial', text }]).catch(() => {}), pause, stop: () => { core.simStop(); end(null); } };
 }
 
 /** Runs a lesson's test. A worker that takes too long is stopped. */

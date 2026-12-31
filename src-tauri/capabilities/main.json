@@ -52,6 +52,11 @@
     "allow-monitor-open",
     "allow-monitor-close",
     "allow-monitor-send",
-    "allow-monitor-window"
+    "allow-monitor-window",
+    "allow-open-terminal",
+    "allow-wireless-ready",
+    "allow-upload-wireless",
+    "allow-import-parts",
+    "allow-own-parts"
   ]
 }

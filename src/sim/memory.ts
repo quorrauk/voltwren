@@ -11,7 +11,9 @@ const OLED = DISPLAY + 1;
 const MOTION = OLED + 1; // 1 if there is one, then its tilts and its turning
 const SONAR = MOTION + 4; // trig, echo, mm + 1
 const TYPED = SONAR + 12; // how many letters have been typed since the start
-const RING = TYPED + 1;
+/** 1 while the program should wait at each stop, and a count that goes up to let it move on one. */
+export const PAUSED = TYPED + 1, MOVED = TYPED + 2;
+const RING = TYPED + 3;
 const RING_SIZE = 1024;
 export const MEMORY_BYTES = (RING + RING_SIZE) * 4;
 
@@ -33,6 +35,12 @@ export function typeText(mem: Int32Array, text: string) {
   Atomics.notify(mem, TYPED);
 }
 
+export function pauseProgram(mem: Int32Array, on: boolean) {
+  Atomics.store(mem, PAUSED, on ? 1 : 0);
+  Atomics.add(mem, MOVED, 1);
+  Atomics.notify(mem, MOVED);
+}
+
 export interface Clock {
   now(): number;
   sleep(ms: number): void;
@@ -43,6 +51,8 @@ export interface Events {
   pin(n: number, level: 0 | 1, freq: number, duty: number): void;
   /** The bytes a program sent to a colour strip. */
   strip(pin: number, bytes: number[]): void;
+  /** The program has reached a line. Returns when it may go on. */
+  stop?(line: number, values: string): void;
 }
 
 /** The module that `board.py` calls. Nothing else is shared with the program. */
@@ -96,6 +106,8 @@ export function boardModule(mem: Int32Array, clock: Clock, wires: Wires, on: Eve
         clock.wait(mem, TYPED, have);
       }
     },
+    paused: () => Atomics.load(mem, PAUSED) === 1,
+    stop: (line: number, values: string) => on.stop?.(line, values),
     STOP,
   };
 }

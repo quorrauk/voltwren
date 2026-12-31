@@ -17,6 +17,8 @@ export interface Listed { slug: string; meta: Meta; changed: number }
 export interface Script { lib: string; sha: string; text: string }
 export type Built = { kind: 'hex'; hex: string } | { kind: 'ready' } | { kind: 'ask'; scripts: Script[] } | { kind: 'failed'; output: string };
 export type Uploaded = { kind: 'done' } | { kind: 'needsMicropython' } | { kind: 'ask'; scripts: Script[] } | { kind: 'failed'; output: string };
+/** One part from the person's Sparkbench list. */
+export interface OwnPart { name: string; match: string[] }
 export interface Port { name: string; label: string; likely: Board | null }
 export interface BoardCheck { steps: { step: string; ok: boolean; say: string }[]; board: Board | null; port: string | null }
 export interface Kept { id: string; time: string; label: string }
@@ -65,8 +67,8 @@ const real = {
   backupFolder: () => invoke<boolean>('backup_folder'),
   backupNow: (slug: string) => invoke<string>('backup_now', { slug }),
   backupRestore: (key: string) => invoke<string | null>('backup_restore', { key }),
-  /** `standIn` says which simulator pin plays each of the board's pins, when they differ. */
-  build: (slug: string, standIn: Record<number, number> | null, on: (l: string) => void) => invoke<Built>('build', { slug, standIn, lines: lines(on) }),
+  /** `standIn` says which simulator pin plays each of the board's pins, when they differ. `stepped` is a copy of the code with stops in it, for the simulator only. */
+  build: (slug: string, standIn: Record<number, number> | null, on: (l: string) => void, stepped: Record<string, string> | null = null) => invoke<Built>('build', { slug, standIn, stepped, lines: lines(on) }),
   approveScripts: (scripts: Script[]) => invoke<void>('approve_scripts', { scripts }),
   upload: (slug: string, port: string, installMicropython: boolean, on: (l: string) => void) => invoke<Uploaded>('upload', { slug, port, installMicropython, lines: lines(on) }),
   cancelJob: () => invoke<void>('cancel_job'),
@@ -79,6 +81,14 @@ const real = {
   simStop: () => invoke<void>('sim_stop'),
   librarySearch: (words: string) => invoke<Library[]>('library_search', { words }),
   libraryLicences: (slug: string) => invoke<Licence[]>('library_licences', { slug }),
+  openTerminal: (slug: string) => invoke<void>('open_terminal', { slug }),
+  /** Upload over Wi-Fi, to the address the board printed. */
+  uploadWireless: (slug: string, address: string, on: (l: string) => void) => invoke<Uploaded>('upload_wireless', { slug, address, lines: lines(on) }),
+  /** Makes the password for wireless uploads, if there isn't one yet. */
+  wirelessReady: () => invoke<string[]>('wireless_ready'),
+  /** Names from a Sparkbench parts file the person picks, or null. */
+  importParts: () => invoke<OwnPart[] | null>('import_parts'),
+  ownParts: () => invoke<OwnPart[]>('own_parts'),
   listPorts: () => invoke<Port[]>('list_ports'),
   checkBoard: (port: string | null) => invoke<BoardCheck>('check_board', { port }),
   monitorOpen: (port: string, baud: number) => invoke<void>('monitor_open', { port, baud }),

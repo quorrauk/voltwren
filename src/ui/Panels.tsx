@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { core, sentence, type Kept, type Library, type Licence, type Log } from '../bridge';
-import { ask, attempt, change, edit, finish, project, save, say, settings, show, tab } from '../state';
+import { ask, attempt, backToWorking, change, edit, finish, project, save, say, settings, show, tab } from '../state';
 
 const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -52,10 +52,11 @@ export function HistoryPanel() {
   return (
     <>
       <h2>Earlier versions</h2>
-      <p>Voltwren keeps a copy each time you run or upload, and only when something changed.</p>
+      <p>Voltwren keeps a copy each time you run or upload, and only when something changed. It ticks the ones that worked: they ran for 5 seconds with no errors, passed a check, or went on a board.</p>
+      <button class="go" onClick={() => void backToWorking()}>Go back to the last version that worked</button>
       <button onClick={async () => { if (await save()) { await attempt('The version was not kept', () => core.historyKeep(slug, 'Kept by you')); void load(); } }}>Keep this version now</button>
       <ul class="plain">{all.map((h, i) => (
-        <li key={h.id} class="row"><span><b>{time(h.time)}</b> {h.label}</span>
+        <li key={h.id} class="row"><span><b>{time(h.time)}</b> {h.label.startsWith('Worked') && <span class="ok" aria-hidden="true">✓ </span>}{h.label}</span>
           {i > 0 && <button onClick={async () => {
             if (!(await ask({ title: `Go back to ${time(h.time)}?`, body: 'Your present version is kept first, so you can undo this.', yes: 'Go back', no: 'Cancel' }))) return;
             if (!(await save())) return;

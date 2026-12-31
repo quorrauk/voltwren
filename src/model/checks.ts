@@ -1,6 +1,7 @@
 import { BOARDS, pinInfo, wifiClash } from './boards';
 import { findPins, strip } from './code';
 import { drawOf, kindOf, lightsOn, partVolts, powerPin } from './parts';
+import { goodOhms, ledMilliamps, ledOhms, ledVerdict, ohmsText } from './sums';
 import type { Part, Project } from './types';
 
 export interface Warning {
@@ -39,7 +40,7 @@ export function check(p: Pick<Project, 'files' | 'wiring' | 'meta'>): Warning[] 
       if (other && t.needs !== 'i2c') add('fix', `${part.name} and ${other.name} both use pin ${id}. Move one of them.`, part);
       taken.set(id, part);
       const sends = t.needs === 'in' || t.needs === 'analog' || t.needs === 'any' || t.needs === 'i2c';
-      if (sends && k.power !== 'none' && volts > info.volts + 0.4) {
+      if (sends && k.power !== 'none' && (Number(part.options?.gives) || volts) > info.volts + 0.4) {
         const how = part.kind === 'distance' || part.kind === 'display'
           ? 'Use a 3.3 V version, or put two resistors between them.'
           : part.kind === 'oled' || part.kind === 'motion' ? 'Join its VCC to 3V3 instead, and set it to 3.3 V here.'
@@ -53,7 +54,11 @@ export function check(p: Pick<Project, 'files' | 'wiring' | 'meta'>): Warning[] 
       if (pin.care) add('care', `${part.name}: ${pin.care}`, part);
       if (wifi && board === 'esp32' && t.needs === 'analog' && wifiClash(pin.n)) add('fix', `${part.name}: ${wifiClash(pin.n)}`, part);
     }
-    if (part.kind === 'led' && part.options?.resistor === 'no') add('danger', `${part.name} has no resistor. Without one it can burn out and harm the pin. Put a 220 Ω resistor in line with it.`, part);
+    if (part.kind === 'led') {
+      const verdict = ledVerdict(part, board);
+      if (!ledOhms(part)) add('danger', `${part.name} has no resistor. Without one it can burn out and harm the pin. Put a ${ohmsText(goodOhms(part, board))} resistor in line with it.`, part);
+      else if (verdict.level !== 'ok') add(verdict.level, `${part.name}, with ${ohmsText(ledOhms(part))}, takes ${Math.round(ledMilliamps(part, board))} mA. ${verdict.text}`, part);
+    }
     if (part.kind === 'servo') add('care', `${part.name}: one small servo is fine from the 5V pin. Two or more need their own 5 V supply, with its GND joined to the board's GND.`, part);
     if (part.kind === 'strip') {
       const most = lightsOn(part) * 60;
@@ -117,7 +122,8 @@ export function shoppingList(p: Pick<Project, 'wiring' | 'meta'>): ShopLine[] {
   for (const part of p.wiring.parts) {
     const k = kindOf(part.kind);
     add(k.kind === 'other' ? part.name : k.name, k.cost);
-    if (k.extra) add(k.extra, 0.05);
+    if (part.kind === 'led') add(`${ohmsText(ledOhms(part) || goodOhms(part, p.meta.board))} resistor`, 0.05);
+    else if (k.extra) add(k.extra, 0.05);
     wires += k.terminals.length + 1 + (powerPin(part, p.meta.board) ? 1 : 0);
   }
   if (wires) {

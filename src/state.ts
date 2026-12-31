@@ -10,13 +10,15 @@ import { check } from './model/checks';
 import { serialSpeed } from './model/code';
 import { cppProblems, pythonProblem, type Problem } from './model/errors';
 import { Readings } from './model/readings';
+import { withStops, type At, type Stepped } from './model/steps';
+import { strains, type Strain } from './model/sums';
 import { mainFile, type Board, type Meta, type Project, type Wiring } from './model/types';
 import { runTest, startEsp32, startPython, startUno, type Engine, type Hear } from './sim/engines';
 import { DARK, type Pins, type Shown } from './sim/types';
-import { standInPins, startValue, toInputs, type Bench } from './sim/world';
+import { partDoing, standInPins, startValue, toInputs, type Bench } from './sim/world';
 
 export type Page = 'home' | 'learn' | 'bugs' | 'samples' | 'parts' | 'badges' | 'help' | 'settings' | 'project';
-export type Tab = 'lesson' | 'bench' | 'wiring' | 'libraries' | 'history' | 'log' | 'help';
+export type Tab = 'lesson' | 'bench' | 'wiring' | 'wireless' | 'libraries' | 'history' | 'log' | 'help';
 
 export const page = signal<Page>('home');
 export const tab = signal<Tab>('bench');
@@ -37,19 +39,29 @@ export const pins = signal<Pins>({});
 /** What the screens and colour strips show. */
 export const shown = signal<Shown>(DARK);
 export const bench = signal<Bench>({});
+/** Parts that a real board would be harming right now. A part that burnt out stays burnt until the next run. */
+export const strain = signal<Strain[]>([]);
+/** Set while a program runs one line at a time: where it is, what it held the time before, and whether it is waiting. */
+export const stepping = signal<{ at: At | null; before: At | null; waiting: boolean; free: boolean } | null>(null);
 export const marks = signal<Marked[] | null>(null);
 export const ports = signal<Port[]>([]);
 export const port = signal<string | null>(null);
+/** A board that has just been plugged in, until the person answers or pulls it out. */
+export const plugged = signal<Port | null>(null);
+/** The address the board last gave for wireless uploads. */
+export const wirelessAt = signal<string | null>(null);
 /** The serial speed the person picked, or null to follow the code. */
 export const pickedSpeed = signal<number | null>(null);
 export const speed = computed(() => pickedSpeed.value ?? (project.value ? serialSpeed(project.value) : 115200));
 export const boardLine = signal<{ port: string; baud: number } | null>(null);
 export const explained = signal<string | null>(null);
+/** The part whose sums are showing. */
+export const pickedPart = signal<string | null>(null);
 /** Text to show in the help page's search box. */
 export const helpTopic = signal<string | null>(null);
 export const goTo = signal<{ file: string; line: number; n: number } | null>(null);
-/** True while the code is laid out for the printer. */
-export const printing = signal(false);
+/** What is laid out for the printer, if anything. */
+export const printing = signal<'code' | 'sheet' | null>(null);
 export const toast = signal<string | null>(null);
 
 export const lesson = computed<Lesson | undefined>(() => lessonById(project.value?.meta.lesson));
@@ -139,7 +151,9 @@ export function show(p: Project) {
   problems.value = [];
   messages.value = [];
   marks.value = null;
+  wirelessAt.value = null;
   explained.value = null;
+  pickedPart.value = null;
   pickedSpeed.value = null;
   clearOutput();
   status.value = { text: 'Ready.' };
@@ -171,6 +185,7 @@ export async function openLesson(l: Lesson) {
 // ---- running
 
 let engine: Engine | null = null;
+let worked = 0;
 let began = 0;
 let half = '';
 const inputsNow = () => {
@@ -188,6 +203,16 @@ function clearOutput() {
   readingsTick.value++;
   pins.value = {};
   shown.value = DARK;
+  strain.value = [];
+}
+/** Works out what the program is doing to the parts, the way a real circuit would feel it. */
+function feel() {
+  const p = project.value;
+  if (!p) return;
+  const burnt = strain.value.filter((s) => s.level === 'burnt');
+  const left = p.wiring.parts.filter((x) => !burnt.some((s) => s.part === x.id));
+  const now = [...burnt, ...strains(left, p.meta.board, (x) => partDoing(x, pins.value, p.meta.board).bright ?? 0)];
+  if (now.map((s) => s.text).join() !== strain.value.map((s) => s.text).join()) strain.value = now;
 }
 
 const KEEP_TEXT = 60_000;
@@ -198,6 +223,7 @@ export function heard(text: string, ms = performance.now() - began) {
   const lines = (half + text).split('\n');
   half = lines.pop()!.slice(-1000);
   let any = false;
+  for (const l of lines) wirelessAt.value = /^Wireless uploads are ready at ((?:\d{1,3}\.){3}\d{1,3})\s*$/.exec(l)?.[1] ?? wirelessAt.value;
   for (const l of lines) any = readings.value.add(ms / 1000, l) || any;
   if (any) readingsTick.value++;
 }
@@ -219,7 +245,7 @@ async function approve(scripts: Script[]): Promise<boolean> {
 }
 
 /** Saves and builds. Gives the program for an Uno, "ready" for an ESP32, or null if it didn't work. */
-async function build(p: Project, standIn: Record<number, number> | null = null): Promise<{ hex: string } | 'ready' | null> {
+async function build(p: Project, standIn: Record<number, number> | null = null, stepped: Stepped | null = null): Promise<{ hex: string } | 'ready' | null> {
   messages.value = [];
   const line = (l: string) => {
     messages.value = [...messages.value.slice(-800), l];
@@ -227,7 +253,7 @@ async function build(p: Project, standIn: Record<number, number> | null = null):
     else if (/^Compiling/.test(l)) status.value = { text: 'Building…' };
   };
   for (;;) {
-    const b = await core.build(p.slug, standIn, line);
+    const b = await core.build(p.slug, standIn, line, stepped?.files);
     if (b.kind === 'hex') return { hex: b.hex };
     if (b.kind === 'ready') return 'ready';
     if (b.kind === 'ask') {
@@ -249,7 +275,8 @@ function failed(output: string, p: Project, forSimulator = false) {
   if (forSimulator && standsIn) messages.value = [...messages.value, '', standsIn];
 }
 
-export async function run() {
+/** `steps` starts the program paused on its first line. */
+export async function run(steps = false) {
   const p = project.value;
   if (!p || running.value !== 'no') return;
   problems.value = [];
@@ -261,31 +288,53 @@ export async function run() {
     if (!(await save())) return void (running.value = 'no');
     core.historyKeep(p.slug, 'Run').catch(() => say('This version was not added to the history.'));
     let start: (h: Hear) => Engine;
+    let stepped: Stepped | null = null;
     if (p.meta.lang === 'python') {
       const files = { ...(await secretStubs()), ...p.files };
-      start = (h) => startPython(files, inputsNow(), h);
+      start = (h) => startPython(files, inputsNow(), h, steps);
     } else {
       const standIn = standInPins(p.meta.board, p.wiring.parts);
-      const b = await build(p, standIn);
+      if (steps) stepped = withStops(p.files);
+      let b = await build(p, standIn, stepped);
+      if (!b && stepped && running.value === 'building' && problems.value.length + messages.value.length) {
+        // The stops can upset unusual code. Building it plainly shows whose mistake it is.
+        stepped = null;
+        b = await build(p, standIn);
+        if (b) say('This program can\'t run one line at a time, so it is running normally.');
+      }
       if (!b || running.value !== 'building') return void (running.value = 'no');
       status.value = { text: 'Starting…' };
-      start = b === 'ready' ? (h) => startEsp32(p.slug, standIn, inputsNow(), h) : (h) => startUno(b.hex, inputsNow(), h);
+      start = b === 'ready' ? (h) => startEsp32(p.slug, standIn, inputsNow(), h, stepped) : (h) => startUno((b as { hex: string }).hex, inputsNow(), h, stepped);
     }
     clearOutput();
     began = performance.now();
+    if (steps && (stepped || p.meta.lang === 'python')) {
+      stepping.value = { at: null, before: null, waiting: false, free: false };
+      tab.value = 'bench';
+    }
     engine = start({
       started: () => {
         began = performance.now();
         running.value = 'running';
+        if (!steps) worked = window.setTimeout(() => void markWorked('Worked: ran in the simulator', p), 5000);
         status.value = { text: p.meta.board === 'esp32' || p.meta.board === 'uno' ? 'Running in the simulator.' : `Running in the simulator, on ${BOARDS[p.meta.board].family === 'uno' ? 'an older Uno' : 'an original ESP32'} standing in for your board.` };
       },
       state: (s, d) => {
         pins.value = s;
         shown.value = d;
+        feel();
+      },
+      at: (at) => {
+        const s = stepping.value;
+        if (!s || s.free) return;
+        stepping.value = { ...s, at, before: s.at, waiting: true };
+        if (p.files[at.file] !== undefined) file.value = at.file;
       },
       text: heard,
       ended: (error) => {
         engine = null;
+        stepping.value = null;
+        clearTimeout(worked);
         running.value = 'no';
         if (!error) return void (status.value = { text: p.meta.lang === 'python' && status.value.text !== 'Stopped.' ? 'The program finished.' : 'Stopped.' });
         const problem = p.meta.lang === 'python' ? pythonProblem(error) : null;
@@ -298,6 +347,44 @@ export async function run() {
     running.value = 'no';
     status.value = { text: sentence(e), bad: true };
   }
+}
+/** Keeps this version and marks it as one that worked, if it is still the version on the screen. */
+async function markWorked(label: string, p: Project) {
+  const now = project.value;
+  if (!now || now.slug !== p.slug || now.files !== p.files || now.wiring !== p.wiring || strain.value.some((s) => s.level === 'burnt')) return;
+  if (await save()) core.historyKeep(p.slug, label).catch(() => {});
+}
+/** Puts back the newest version that worked and differs from this one. The present version is kept first. */
+export async function backToWorking() {
+  const p = project.value;
+  if (!p || !(await save())) return;
+  if (running.value === 'running') stop();
+  await attempt('Voltwren could not go back', async () => {
+    await core.historyKeep(p.slug, 'Before going back');
+    const all = await core.historyList(p.slug);
+    // The first in the list is the version on the screen.
+    const good = all.slice(1).find((h) => h.label.startsWith('Worked'));
+    if (all[0]?.label.startsWith('Worked')) return void say('This version already works. Pick an older one in History if you want it.');
+    if (!good) return void say('No version has worked yet. Voltwren marks one when it runs for 5 seconds with no errors.');
+    const at = tab.value;
+    show(await core.historyRestore(p.slug, good.id));
+    tab.value = at;
+    say(`You are back at the version that worked, from ${new Date(good.time).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}. The other one is in History.`);
+  });
+}
+
+/** Runs the next line, then waits again. */
+export function nextLine() {
+  const s = stepping.value;
+  if (!engine || !s) return;
+  stepping.value = { ...s, waiting: false, free: false };
+  engine.pause(true);
+}
+export function carryOn() {
+  const s = stepping.value;
+  if (!engine || !s) return;
+  stepping.value = { ...s, waiting: false, free: true };
+  engine.pause(false);
 }
 export function stop() {
   if (engine) {
@@ -338,7 +425,10 @@ export async function checkWork() {
     marks.value = mark(l, r);
     const good = marks.value.every((m) => m.ok);
     status.value = good ? { text: l.set === 'bug' ? 'Fixed!' : 'That works.' } : { text: 'Not quite yet. The lesson panel shows what is left.', bad: true };
-    if (good) finish(l.id);
+    if (good) {
+      finish(l.id);
+      await markWorked('Worked: passed its check', p);
+    }
   } catch (e) {
     status.value = { text: sentence(e), bad: true };
   } finally {
@@ -348,8 +438,19 @@ export async function checkWork() {
 
 // ---- the real board
 
+/** When each port was last there. A board leaves for a moment as it restarts, and that isn't news. */
+let seen: Map<string, number> | null = null;
+const AWAY = 15_000;
 export async function findPorts() {
-  ports.value = await core.listPorts().catch(() => []);
+  const found = await core.listPorts().catch(() => null);
+  ports.value = found ?? [];
+  const now = Date.now();
+  if (found) {
+    const fresh = seen && found.find((x) => now - (seen!.get(x.name) ?? 0) > AWAY);
+    seen = new Map([...(seen ?? []), ...found.map((x) => [x.name, now] as const)]);
+    if (fresh && running.value === 'no' && !boardLine.value) plugged.value = fresh;
+    if (plugged.value && !found.some((x) => x.name === plugged.value!.name)) plugged.value = null;
+  }
   if (!ports.value.some((x) => x.name === port.value)) {
     port.value = (ports.value.find((x) => x.likely === project.value?.meta.board) ?? ports.value[0])?.name ?? null;
   }
@@ -383,6 +484,7 @@ export async function upload(installMicropython = false): Promise<void> {
       return go ? upload(true) : void (status.value = { text: 'Not uploaded.' });
     }
     finish('did-upload');
+    void markWorked('Worked: went on the board', p);
     status.value = { text: 'Uploaded. Your program is running on the board.' };
     await afterUpload();
   } catch (e) {
@@ -440,13 +542,38 @@ export async function closeLine() {
   boardLine.value = null;
   await core.monitorClose().catch(() => {});
 }
-export async function checkBoard() {
+/** Builds the program, then sends it to a board on the same Wi-Fi. */
+export async function uploadWireless(address: string): Promise<void> {
+  const p = project.value;
+  if (!p) return;
+  if (running.value === 'running') stop();
+  if (running.value !== 'no') return;
+  running.value = 'uploading';
+  problems.value = [];
+  messages.value = [];
+  status.value = { text: 'Building, then sending it over Wi-Fi…' };
+  try {
+    core.historyKeep(p.slug, 'Upload over Wi-Fi').catch(() => {});
+    const r = await core.uploadWireless(p.slug, address, (l) => (messages.value = [...messages.value.slice(-800), l]));
+    running.value = 'no';
+    if (r.kind === 'failed') return failed(r.output, p);
+    if (r.kind === 'ask') return (await approve(r.scripts)) ? uploadWireless(address) : undefined;
+    status.value = { text: 'Sent over Wi-Fi. The board is restarting with your new program.' };
+    void markWorked('Worked: went on the board', p);
+  } catch (e) {
+    status.value = { text: sentence(e), bad: true };
+  } finally {
+    running.value = 'no';
+  }
+}
+export async function checkBoard(which: string | null = null) {
+  plugged.value = null;
   if (running.value === 'running') stop();
   if (running.value !== 'no') return;
   running.value = 'checking';
   status.value = { text: 'Looking for your board…' };
   await closeLine();
-  const r = await attempt('The board could not be checked', () => core.checkBoard(null));
+  const r = await attempt('The board could not be checked', () => core.checkBoard(which));
   running.value = 'no';
   status.value = { text: r?.board ? 'Your board is ready.' : 'No board is ready yet.', bad: !r?.board };
   if (!r) return;
@@ -489,6 +616,8 @@ export async function startApp() {
   });
   addEventListener('beforeunload', () => void save());
   if (core.window() === 'main') {
+    void findPorts();
+    setInterval(() => running.value === 'no' && !document.hidden && void findPorts(), 4000);
     await core.onOpened(() => void openedFile());
     await openedFile();
   }

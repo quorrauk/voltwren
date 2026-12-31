@@ -28,7 +28,7 @@ export interface Kind {
 }
 
 export const KINDS: Kind[] = [
-  { kind: 'led', name: 'LED light', what: 'A small light. The long leg goes to the pin.', terminals: [{ key: 'signal', label: 'long leg', needs: 'out' }], power: 'none', extra: '220 Ω resistor', draws: 10, cost: 0.1 },
+  { kind: 'led', name: 'LED light', what: 'A small light. The long leg goes to the pin.', terminals: [{ key: 'signal', label: 'long leg', needs: 'out' }], power: 'none', draws: 10, cost: 0.1 },
   { kind: 'button', name: 'Push button', what: 'Joins two wires while you press it.', terminals: [{ key: 'signal', label: 'one side', needs: 'in' }], power: 'none', input: 'press', draws: 0, cost: 0.2 },
   { kind: 'dial', name: 'Dial (potentiometer)', what: 'Gives a value that changes as you turn it.', terminals: [{ key: 'signal', label: 'middle leg', needs: 'analog' }], power: 'board', input: { label: 'Turned', min: 0, max: 100, start: 50, step: 1, unit: '%' }, draws: 1, cost: 0.8 },
   { kind: 'light', name: 'Light sensor', what: 'Gives a higher value in brighter light.', terminals: [{ key: 'signal', label: 'join with resistor', needs: 'analog' }], power: 'board', extra: '10 kΩ resistor', input: { label: 'Brightness', min: 0, max: 100, start: 60, step: 1, unit: '%' }, draws: 1, cost: 0.3 },

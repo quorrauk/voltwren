@@ -28,8 +28,12 @@ fn quote(value: &str) -> String {
     s
 }
 
-pub fn header(all: &[(String, String)]) -> String {
+/// `simulate` tells the code that it is going into the simulator, which has no Wi-Fi.
+pub fn header(all: &[(String, String)], simulate: bool) -> String {
     let mut s = String::from("// Filled in by Voltwren while it builds.\n#pragma once\n");
+    if simulate {
+        s.push_str("#define VOLTWREN_SIMULATOR 1\n");
+    }
     for (n, v) in all {
         s.push_str(&format!("#define {n} {}\n", quote(v)));
     }

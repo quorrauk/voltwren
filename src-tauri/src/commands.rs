@@ -295,9 +295,14 @@ pub async fn backup_restore(app: AppHandle, core: C<'_>, key: String) -> Res<Opt
 // ---- build, upload, simulate
 
 #[tauri::command(async)]
-pub fn build(core: C, slug: String, stand_in: Option<PinMap>, lines: Lines) -> Res<Built> {
+pub fn build(core: C, slug: String, stand_in: Option<PinMap>, stepped: Option<BTreeMap<String, String>>, lines: Lines) -> Res<Built> {
     let busy = Busy::start(&core)?;
-    let p = projects::open(core.paths(), &slug)?;
+    let mut p = projects::open(core.paths(), &slug)?;
+    // A copy of the code with stops in it, for the simulator only. It goes through the same checks as any project's code.
+    if let Some(files) = stepped {
+        projects::check_files(&files, p.meta.main_file())?;
+        p.files = files;
+    }
     let approved = settings::private(core.paths()).approved;
     core.tools.build(&p, &secrets_for(core.paths(), &p)?, &approved, Goal::Simulate(stand_in.as_ref()), &busy.1, say(&lines))
 }
@@ -341,6 +346,97 @@ pub fn upload(app: AppHandle, core: C, slug: String, port: String, install_micro
         Built::Ask { scripts } => Uploaded::Ask { scripts },
         Built::Failed { output } => Uploaded::Failed { output },
     })
+}
+
+/// The three things a board needs before it can take uploads over Wi-Fi.
+const WIRELESS: [&str; 3] = ["WIFI_NAME", "WIFI_PASSWORD", "WIRELESS_PASSWORD"];
+
+/// Makes the password for wireless uploads the first time. Gives the names the person still has to fill in.
+#[tauri::command]
+pub fn wireless_ready(core: C) -> Res<Vec<String>> {
+    if secrets::get("project", WIRELESS[2])?.is_none() {
+        let mut b = [0u8; 16];
+        getrandom::fill(&mut b).map_err(|e| format!("Windows could not make a random password: {e}"))?;
+        secret_set(core.clone(), WIRELESS[2].into(), b.iter().map(|x| format!("{x:02x}")).collect())?;
+    }
+    let have = settings::private(core.paths()).secret_names;
+    Ok(WIRELESS.iter().filter(|n| !have.iter().any(|h| h == *n)).map(|n| n.to_string()).collect())
+}
+
+#[tauri::command(async)]
+pub fn upload_wireless(core: C, slug: String, address: String, lines: Lines) -> Res<Uploaded> {
+    crate::tools::check_address(&address)?;
+    let busy = Busy::start(&core)?;
+    let p = projects::open(core.paths(), &slug)?;
+    if p.meta.board.is_uno() || p.meta.lang != projects::Lang::Cpp {
+        return Err("Only Arduino programs on an ESP32 can be sent over Wi-Fi.".into());
+    }
+    let hidden = secrets_for(core.paths(), &p)?;
+    // Without all three, the new program would cut the board off from the next wireless upload.
+    if WIRELESS.iter().any(|n| !hidden.iter().any(|(h, _)| h == n)) {
+        return Err("This project isn't ready for wireless uploads. Follow the steps in the Wireless tab first.".into());
+    }
+    let password = hidden.iter().find(|(n, _)| n == WIRELESS[2]).map(|(_, v)| v.clone()).unwrap_or_default();
+    let approved = settings::private(core.paths()).approved;
+    match core.tools.build(&p, &hidden, &approved, Goal::Check, &busy.1, say(&lines))? {
+        Built::Ask { scripts } => return Ok(Uploaded::Ask { scripts }),
+        Built::Failed { output } => return Ok(Uploaded::Failed { output }),
+        Built::Hex { .. } | Built::Ready => {}
+    }
+    if core.tools.send_wireless(&p, &address, &password, &busy.1, say(&lines))? {
+        Ok(Uploaded::Done)
+    } else {
+        Err("The board didn't take the program. Check that it is switched on, near your Wi-Fi, and on the same network as this computer. If Windows asks about Python and your network, allow private networks.".into())
+    }
+}
+
+// ---- the person's own folder and parts
+
+#[tauri::command]
+pub fn open_terminal(core: C, slug: String) -> Res<()> {
+    crate::tools::open_terminal(&core.paths().project(&slug)?)
+}
+
+/// One part from the person's Sparkbench list. Only its name and the words that describe it come in.
+#[derive(Serialize, serde::Deserialize, Debug, PartialEq)]
+pub struct OwnPart {
+    name: String,
+    #[serde(default, rename = "match")]
+    words: Vec<String>,
+}
+
+fn read_parts(bytes: &[u8]) -> Res<Vec<OwnPart>> {
+    #[derive(serde::Deserialize)]
+    struct File {
+        app: String,
+        parts: Vec<OwnPart>,
+    }
+    let f: File = serde_json::from_slice(bytes).map_err(|_| "That isn't a Sparkbench parts file.")?;
+    if f.app != "sparkbench-parts" {
+        return Err("That isn't a Sparkbench parts file.".into());
+    }
+    let short = |s: &str| s.chars().filter(|c| !c.is_control()).take(120).collect::<String>();
+    Ok(f.parts.iter().take(1000).map(|p| OwnPart { name: short(&p.name), words: p.words.iter().take(10).map(|w| short(w)).collect() }).filter(|p| !p.name.is_empty()).collect())
+}
+
+#[tauri::command]
+pub async fn import_parts(app: AppHandle, core: C<'_>) -> Res<Option<Vec<OwnPart>>> {
+    let Some(f) = pick_file(&app, "Open your Sparkbench parts file", "Sparkbench parts", &["json"]).await else { return Ok(None) };
+    let parts = read_parts(&crate::paths::read(&f, 5_000_000)?)?;
+    crate::paths::write(&core.paths().data.join("parts.json"), &serde_json::to_vec(&parts).map_err(|e| e.to_string())?)?;
+    Ok(Some(parts))
+}
+#[tauri::command]
+pub fn own_parts(core: C) -> Vec<OwnPart> {
+    crate::paths::read(&core.paths().data.join("parts.json"), 5_000_000).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+#[test]
+fn takes_only_names_from_a_parts_file() {
+    let f = br#"{"app":"sparkbench-parts","v":1,"parts":[{"id":"a","name":"Red LED\u0007","match":["LED"],"pics":["data:x"]},{"name":""}]}"#;
+    assert_eq!(read_parts(f).unwrap(), [OwnPart { name: "Red LED".into(), words: vec!["LED".into()] }]);
+    assert!(read_parts(b"{\"app\":\"other\",\"parts\":[]}").is_err());
+    assert!(read_parts(b"[]").is_err());
 }
 
 #[tauri::command]

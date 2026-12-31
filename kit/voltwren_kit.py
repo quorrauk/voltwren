@@ -262,6 +262,27 @@ def copy_python(port, folder):
     return mpremote(args + ["reset"])
 
 
+def wireless(core, address, program):
+    """Sends a program over Wi-Fi with the ESP32 tools' own sender. The password comes from the environment."""
+    import ipaddress
+    import runpy
+    import socket
+
+    try:
+        found = socket.gethostbyname(address)
+    except OSError:
+        raise SystemExit(f"Nothing called {address} answered on this network")
+    ip = ipaddress.ip_address(found)
+    if ip.is_loopback or not ip.is_private:
+        raise SystemExit("Refused: that address isn't on the home network")
+    password = os.environ.pop("VOLTWREN_PASSWORD", "")
+    sender = os.path.join(core, "packages", "framework-arduinoespressif32", "tools", "espota.py")
+    # These stay inside this process, so other programs can't read them.
+    sys.argv = ["espota.py", "-i", found, "-p", "3232", "-a", password, "-f", program, "-r"]
+    runpy.run_path(sender, run_name="__main__")
+    return 0
+
+
 JOBS = {
     "pio": lambda *a: platformio(list(a)),
     "search": search,
@@ -272,6 +293,7 @@ JOBS = {
     "esp32-firmware": esp32_firmware,
     "has-micropython": has_micropython,
     "copy-python": copy_python,
+    "wireless": wireless,
 }
 
 if __name__ == "__main__":

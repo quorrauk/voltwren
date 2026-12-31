@@ -1,5 +1,6 @@
 // Runs one MicroPython program, cut off from files, the network and the app.
 import { colours, show, Wires } from './devices';
+import { MOVED } from './memory';
 import { preparePython, testPython, type Loader } from './python';
 import type { Shown, Step } from './types';
 
@@ -27,7 +28,7 @@ async function start(d: PyStart) {
   const wires = new Wires();
   let strips: Shown['strips'] = {};
   let last: Shown | null = null;
-  const began = performance.now();
+  let began = performance.now();
   let lines: string[] = [], dropped = 0, lastFlush = 0;
   const flush = () => {
     if (lines.length || dropped) post({ t: 'out', text: lines.map((l) => l + '\n').join('') + (dropped ? `(${dropped} lines skipped: the program prints too fast)\n` : ''), ms: performance.now() - began });
@@ -46,7 +47,14 @@ async function start(d: PyStart) {
       wait: (m, slot, was) => { flush(); Atomics.wait(m, slot, was, 200); },
     },
     wires,
-    { pin: (n, level, freq, duty) => post({ t: 'pin', n, level, freq, duty }), strip: (n, b) => void (strips = { ...strips, [n]: colours(b, b.length / 3) }) },
+    { pin: (n, level, freq, duty) => post({ t: 'pin', n, level, freq, duty }), strip: (n, b) => void (strips = { ...strips, [n]: colours(b, b.length / 3) }),
+      stop: (line, values) => {
+        const was = Atomics.load(mem, MOVED), at = performance.now();
+        flush();
+        post({ t: 'at', line, values });
+        Atomics.wait(mem, MOVED, was);
+        began += performance.now() - at; // the program's clock stands still while it waits
+      } },
     lockDown,
   );
   post({ t: 'started' });

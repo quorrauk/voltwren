@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { isWireless } from '../content/wireless';
 import { core } from '../bridge';
-import { BOARD_LIST, samePins } from '../model/boards';
+import { BOARD_LIST, BOARDS, samePins } from '../model/boards';
 import { mainFile } from '../model/types';
 import {
-  ask, attempt, boardLine, boardName, checkBoard, create, edit, file, findPorts, goTo, leave, lesson, messages, page, port, ports, printing, problems, project, run, running, save, say,
-  status, stop, tab, twin, unsaved, upload, warnings, type Tab,
+  ask, attempt, backToWorking, boardLine, boardName, checkBoard, create, edit, file, findPorts, goTo, leave, lesson, messages, page, port, ports, printing, problems, project, run, running, save, say,
+  status, stepping, stop, tab, twin, unsaved, upload, warnings, type Tab,
 } from '../state';
 import { ColourSwitch } from './App';
 import { Bench } from './Bench';
@@ -13,6 +14,8 @@ import { HelpPanel } from './Help';
 import { LessonPanel } from './Lessons';
 import { HistoryPanel, LibrariesPanel, LogPanel } from './Panels';
 import { SerialPane } from './Monitor';
+import { Paper } from './Sheet';
+import { WirelessPanel } from './Wireless';
 import { WiringPanel } from './Wiring';
 
 export function Workspace() {
@@ -20,12 +23,10 @@ export function Workspace() {
   const busy = running.value;
   useEffect(() => {
     void findPorts();
-    const t = setInterval(() => running.value === 'no' && void findPorts(), 4000);
-    return () => clearInterval(t);
   }, []);
   const tabs: [Tab, string][] = [
     ...(lesson.value ? [['lesson', 'Lesson'] as [Tab, string]] : []), ['bench', 'Bench'], ['wiring', 'Wiring'],
-    ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries'] as [Tab, string]] : []), ['history', 'History'], ['log', 'Log'], ['help', 'Help'],
+    ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries'] as [Tab, string]] : []), ...(tab.value === 'wireless' || isWireless(p.files) ? [['wireless', 'Wireless'] as [Tab, string]] : []), ['history', 'History'], ['log', 'Log'], ['help', 'Help'],
   ];
   const wrong = warnings.value.filter((w) => w.level !== 'care').length;
   return (
@@ -33,14 +34,14 @@ export function Workspace() {
       <header class="bar">
         <button onClick={() => void leave()}>All projects</button>
         <div class="title"><h1>{p.meta.name}</h1><small>{boardName(p.meta.board)}, {p.meta.lang === 'cpp' ? 'Arduino C++' : 'MicroPython'}. {unsaved.value ? 'Saving…' : 'Saved'}</small></div>
-        {busy === 'no' ? <button class="go" onClick={() => void run()}>Run</button> : <button class="go stop" onClick={stop}>{busy === 'running' ? 'Stop' : 'Cancel'}</button>}
+        {busy === 'no' ? <><button class="go" onClick={() => void run()}>Run</button><button title="Runs one line at a time, and shows what each name holds" onClick={() => void run(true)}>Step</button></> : <button class="go stop" onClick={stop}>{busy === 'running' ? 'Stop' : 'Cancel'}</button>}
         <button disabled={busy !== 'no' && busy !== 'running'} onClick={() => void upload()}>Upload</button>
         {ports.value.length > 0 && (
           <label class="port"><span class="sr">Board on</span>
             <select value={port.value ?? ''} onChange={(e) => (port.value = e.currentTarget.value)}>{ports.value.map((x) => <option key={x.name} value={x.name}>{x.name} {x.label}</option>)}</select>
           </label>
         )}
-        <button disabled={busy !== 'no' && busy !== 'running'} onClick={() => void checkBoard()}>Check board</button>
+        <button disabled={busy !== 'no' && busy !== 'running'} onClick={() => void checkBoard(port.value)}>Check board</button>
         <ColourSwitch />
         <Menu />
         {twin.value && busy === 'no' && <p class="offer">Your board looks like an {boardName(twin.value)}. It takes the same code and wiring. <button onClick={() => edit({ meta: { ...p.meta, board: twin.value! } })}>Change this project to {boardName(twin.value)}</button></p>}
@@ -49,7 +50,7 @@ export function Workspace() {
       <section class="code" aria-label="Code">
         <Files />
         <Editor />
-        {problems.value.length > 0 && (
+        {problems.value.length > 0 && !stepping.value && (
           <ul class="problems" aria-label="Mistakes to fix">
             {problems.value.map((x, i) => (
               <li key={i}>
@@ -57,6 +58,7 @@ export function Workspace() {
                 <details><summary>What the tool said</summary><code>{x.raw}</code></details>
               </li>
             ))}
+            <li><button onClick={() => void backToWorking()}>Can't find it? Go back to the last version that worked</button></li>
           </ul>
         )}
       </section>
@@ -74,17 +76,12 @@ export function Workspace() {
           ))}
         </div>
         <div id="tab-body" class="tab-body" role="tabpanel" aria-labelledby={`tab-${tab.value}`} tabIndex={0}>
-          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
+          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'wireless' ? <WirelessPanel key={p.slug} /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
             : tab.value === 'log' ? <LogPanel key={p.slug} /> : tab.value === 'help' ? <HelpPanel /> : <Bench />}
         </div>
       </section>
       <Output />
-      {printing.value && (
-        <div class="paper">
-          <h1>{p.meta.name}</h1>
-          {Object.entries(p.files).map(([n, t]) => <section key={n}><h2>{n}</h2><ol>{t.trimEnd().split('\n').map((l, i) => <li key={i}><code>{l || ' '}</code></li>)}</ol></section>)}
-        </div>
-      )}
+      {printing.value && <Paper />}
     </div>
   );
 }
@@ -117,6 +114,11 @@ function Files() {
     </div>
   );
 }
+
+const print = (what: 'code' | 'sheet') => {
+  printing.value = what;
+  requestAnimationFrame(() => { window.print(); printing.value = null; });
+};
 
 function Menu() {
   const box = useRef<HTMLDetailsElement>(null);
@@ -152,7 +154,11 @@ function Menu() {
           }
         })}>Copy for {boardName(other)}…</button>)}
         {p.meta.lang === 'cpp' && <button onClick={act(tidy)}>Tidy the code</button>}
-        <button onClick={act(() => { printing.value = true; requestAnimationFrame(() => { window.print(); printing.value = false; }); })}>Print…</button>
+        {BOARDS[p.meta.board].family === 'esp32' && p.meta.lang === 'cpp' && <button onClick={act(() => (tab.value = 'wireless'))}>Upload over Wi-Fi…</button>}
+        <button onClick={act(backToWorking)}>Go back to the last version that worked</button>
+        <button onClick={act(() => print('sheet'))}>Print a build sheet…</button>
+        <button onClick={act(() => print('code'))}>Print the code…</button>
+        <button onClick={act(() => attempt('PowerShell did not open', async () => { await save(); await core.openTerminal(p.slug); }))}>Open terminal here</button>
         <button onClick={act(() => (page.value = 'settings'))}>Settings</button>
         <button onClick={act(async () => {
           if (!(await ask({ title: `Move "${p.meta.name}" to the Recycle Bin?`, body: 'The whole project folder goes, with its log and history. You can get it back from the Recycle Bin.', yes: 'Move it', no: 'Keep it', danger: true }))) return;

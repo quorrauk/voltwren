@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { asking, attempt, isDark, page, project, say, show, swapColours, toast, type Page } from '../state';
+import { asking, attempt, boardName, checkBoard, isDark, page, plugged, project, say, show, swapColours, toast, type Page } from '../state';
 import { core } from '../bridge';
 import { Badges } from './Badges';
 import { HelpPage } from './Help';
@@ -27,6 +27,12 @@ export function App() {
             {p === 'learn' || p === 'samples' || p === 'bugs' ? <Lessons key={p} set={p === 'learn' ? 'learn' : p === 'samples' ? 'sample' : 'bug'} />
               : p === 'parts' ? <PartsDrawer /> : p === 'badges' ? <Badges /> : p === 'help' ? <HelpPage /> : p === 'settings' ? <SettingsPage /> : <Home />}
           </main>
+        </div>
+      )}
+      {plugged.value && !asking.value && (
+        <div class="plugged" role="status">
+          <p><b>Something was plugged in on {plugged.value.name}.</b> {plugged.value.likely ? `It looks like an ${boardName(plugged.value.likely)}.` : `Windows calls it "${plugged.value.label}".`}</p>
+          <div class="row"><button class="go" onClick={() => void checkBoard(plugged.value!.name)}>Check it works</button><button onClick={() => (plugged.value = null)}>Not now</button></div>
         </div>
       )}
       <AskBox />

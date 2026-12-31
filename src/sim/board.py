@@ -270,6 +270,30 @@ def _install():
 
     builtins.input = typed
 
+    # Pause and step: the copy of the program that has stops in it calls this before each line.
+    ours = set(globals())
+
+    def stop(line, *inside):
+        if not vw.paused():
+            return
+        seen = []
+
+        def add(name, v):
+            if v is None or isinstance(v, (int, float, str, bool, list, tuple, dict, bytes)):
+                seen.append(name + "\x1f" + repr(v)[:80])
+
+        for name, get in inside:
+            try:
+                add(name, get())
+            except NameError:
+                pass
+        for name, v in globals().items():
+            if name not in ours and name[0] != "_":
+                add(name, v)
+        vw.stop(line, "\x1e".join(seen))
+
+    builtins._vw = stop
+
 
 _install()
 del _install

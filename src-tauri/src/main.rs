@@ -38,23 +38,36 @@ fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
     let tools = tools::Tools { paths: paths.clone() };
     let mut log = String::new();
     let mut good = true;
+    let hidden = [("WIFI_NAME", "home"), ("WIFI_PASSWORD", "a\"b\\c"), ("WIRELESS_PASSWORD", "test only")].map(|(n, v)| (n.to_string(), v.to_string()));
     for e in std::fs::read_dir(folder).map_err(|e| e.to_string())?.flatten() {
         let start = std::time::Instant::now();
         let bytes = std::fs::read(e.path()).map_err(|e| e.to_string())?;
         let project = share::import(paths, &bytes)?;
         let cancel = tools::Cancel::default();
-        let mut result = tools.build(&project, &[("WIFI_PASSWORD".into(), "a\"b\\c".into())], &[], tools::Goal::Simulate(None), &cancel, |_| {});
+        let mut result = tools.build(&project, &hidden, &[], tools::Goal::Simulate(None), &cancel, |_| {});
         let board = project.meta.board;
         if matches!(result, Ok(tools::Built::Ready)) {
             result = tools.esp32_image(&project.slug, board, &cancel).and_then(|image| {
                 let (send, got) = std::sync::mpsc::channel();
                 let sim = esp32sim::Esp32Sim::default();
                 sim.start(paths, &image, move |k, t| { let _ = send.send((k.to_string(), t)); })?;
+                // A program with stops waits for these two pins before it goes on. Others never look at them.
+                let mut level = false;
+                let mut go = |on: bool| {
+                    level = on && !level;
+                    let _ = sim.send(&[esp32sim::Input::Pin { gpio: 37, level: false }, esp32sim::Input::Pin { gpio: 38, level }]);
+                };
+                go(false);
                 let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
                 let mut text = String::new();
                 while std::time::Instant::now() < end && !text.contains("SELF-TEST OK") {
                     match got.recv_timeout(std::time::Duration::from_secs(1)) {
-                        Ok((k, t)) if k == "serial" => text.push_str(&t),
+                        Ok((k, t)) if k == "serial" => {
+                            if t.contains('\u{2}') {
+                                go(true);
+                            }
+                            text.push_str(&t);
+                        }
                         Ok((k, _)) if k == "end" => break,
                         _ => {}
                     }
@@ -64,7 +77,7 @@ fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
         }
         // A board with a stand-in has a second build, for the board itself.
         if board.sim_env() != board.board_env() && matches!(result, Ok(tools::Built::Hex { .. } | tools::Built::Ready)) {
-            result = tools.build(&project, &[("WIFI_PASSWORD".into(), "a\"b\\c".into())], &[], tools::Goal::Check, &cancel, |_| {});
+            result = tools.build(&project, &hidden, &[], tools::Goal::Check, &cancel, |_| {});
         }
         let ok = matches!(result, Ok(tools::Built::Hex { .. } | tools::Built::Ready));
         good &= ok;
@@ -120,7 +133,7 @@ fn main() {
             log_read, log_add, log_photo, log_export, run_save, run_list, run_read, secret_names, secret_set,
             secret_delete, backup_state, backup_set_up, backup_folder, backup_now, backup_restore, build,
             approve_scripts, upload, cancel_job, sim_start, sim_send, sim_stop, library_search, library_licences,
-            list_ports, check_board, monitor_open, monitor_close, monitor_send, monitor_window
+            list_ports, open_terminal, wireless_ready, upload_wireless, import_parts, own_parts, check_board, monitor_open, monitor_close, monitor_send, monitor_window
         ])
         .run(tauri::generate_context!())
         .expect("Voltwren could not start");

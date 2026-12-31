@@ -107,6 +107,25 @@ class Guard(unittest.TestCase):
         self.assertEqual([found[k]["share"] for k in "ABC"], [True, False, False])
         self.assertEqual(found["C"]["licence"], "Not stated")
 
+    def test_10_wireless_uploads_stay_on_the_home_network(self):
+        tools = os.path.join(self.root, "packages", "framework-arduinoespressif32", "tools")
+        os.makedirs(tools)
+        with open(os.path.join(tools, "espota.py"), "w") as f:
+            f.write("import json, sys\njson.dump(sys.argv, open(%r, 'w'))\nsys.exit(0)" % self.mark)
+        for bad in ("8.8.8.8", "127.0.0.1", "nothing-here.invalid"):
+            with self.assertRaises(SystemExit) as e:
+                kit.wireless(self.root, bad, "x.bin")
+            self.assertNotEqual(e.exception.code, 0)
+            self.assertFalse(os.path.exists(self.mark))
+        os.environ["VOLTWREN_PASSWORD"] = "secret"
+        with self.assertRaises(SystemExit) as e:
+            kit.wireless(self.root, "192.168.1.50", "x.bin")
+        self.assertEqual(e.exception.code, 0)
+        with open(self.mark) as f:
+            sent = json.load(f)
+        self.assertEqual((sent[2], sent[6], sent[8]), ("192.168.1.50", "secret", "x.bin"))
+        self.assertNotIn("VOLTWREN_PASSWORD", os.environ)
+
 
 if __name__ == "__main__":
     unittest.main()
