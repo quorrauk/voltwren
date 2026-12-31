@@ -1,0 +1,103 @@
+// Two boards talking, the multimeter, the light show designer, automatic backups and updates.
+import { check, done, openApp, until } from './browser.mjs';
+
+const { page, errors, close } = await openApp();
+const button = (name) => page.getByRole('button', { name, exact: true });
+const status = () => page.locator('.status').textContent();
+const tab = (name) => page.getByRole('tab', { name }).click();
+const body = () => page.locator('.tab-body').textContent();
+const steer = (o) => page.evaluate((x) => Object.assign(window.fake.steer, x), o);
+const calls = () => page.evaluate(() => window.fake.calls);
+const menu = async (name) => { await page.locator('.menu summary').click(); await button(name).click(); };
+const shot = async (n) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); };
+/** What the pretend simulator number `i` says. */
+const says = (i, kind, text) => page.evaluate(([i, kind, text]) => window.fake.sims[i].on(kind, text), [i, kind, text]);
+const heard = (i) => page.evaluate((i) => window.fake.sent[i].join(' '), i);
+
+// A new version.
+await page.waitForSelector('.side');
+await steer({ newer: { version: '9.9.9', notes: '## What is new\n- **A thing**' } });
+await button('Settings').click();
+await button('Look for a new version now').click();
+const bar = page.locator('.plugged');
+check('a new version is offered', await until(async () => /Voltwren 9\.9\.9 is ready/.test(await bar.textContent())));
+await shot('update');
+check('nothing installs by itself', !(await calls()).includes('update'));
+await button('Update now').click();
+check('and one button installs it', await until(async () => (await calls()).includes('update')));
+await button('Later').click();
+check('the bar goes away', await until(async () => (await bar.count()) === 0));
+
+// Backups, once they are set up.
+await page.getByLabel('Passphrase, at least 12').fill('four random words'); await page.getByLabel('The same again').fill('four random words');
+await button('Set up backups').click(); await button('I have written it down').click(); await button('Pick a folder').click();
+check('picking a folder makes the first backup', await until(async () => (await calls()).includes('backup')));
+
+// Two boards.
+await button('Projects').click();
+await button('New project').click();
+await page.getByLabel('Name').fill('Glow');
+await page.getByLabel('ESP32 dev board', { exact: false }).first().check();
+await page.getByLabel('Arduino C++', { exact: false }).first().check();
+await button('Make it').click(); await page.waitForSelector('.cm-content');
+await menu('Two boards talking…');
+await button('Make a bracelet and a necklace').click();
+check('a pair is made', await until(async () => /Bracelet/.test(await page.locator('.title').textContent()) && /Other board: Necklace/.test(await body())), await body());
+await steer({ build: { kind: 'ready' } });
+await button('Run both').click();
+check('both boards run', await until(async () => (await page.evaluate(() => window.fake.sims.filter(Boolean).length)) === 2 && /Running/.test(await status())), await status());
+await says(0, 'serial', 'Hello\n\x03my-props|pre'); await says(0, 'serial', 'ssed\x04');
+check('a message reaches the other board', await until(async () => (await heard(1)).includes('\\u0001my-props|pressed\\n')), await heard(1));
+check('and shows in the list', /Bracelet: pressed/.test(await body()));
+const pin = await page.evaluate(() => [...window.fake.projects.values()].find((p) => p.meta.name === 'Necklace').wiring.parts.find((x) => x.kind === 'led').pins.signal);
+await says(1, 'event', JSON.stringify({ e: 'pin', gpio: Number(pin), v: 1 }));
+check('the light on the other board comes on', await until(async () => page.locator('.talk svg.led').nth(1).evaluate((x) => x.style.getPropertyValue('--on') === '1')));
+await shot('talk');
+await page.getByLabel('Move them too far apart', { exact: false }).check();
+const before = await heard(0);
+await says(1, 'serial', '\x03my-props|let go\x04');
+check('a message is lost out of range', await until(async () => /Necklace \(lost\): let go/.test(await body())) && (await heard(0)) === before);
+await button('Stop both').click();
+check('both boards stop together', await until(async () => (await page.evaluate(() => window.fake.sims.filter(Boolean).length)) === 0));
+
+// The multimeter.
+await tab('Bench');
+await page.locator('.meter summary').click();
+const screen = page.getByLabel('Multimeter reading');
+check('the meter is off with the board', (await screen.textContent()) === 'OFF');
+await button('Run').click();
+await page.getByLabel('Red probe on').selectOption('pin:3V3'); await page.getByLabel('Black probe on').selectOption('pin:GND');
+check('it reads the supply', await until(async () => (await screen.textContent()) === '3.30 V'), await screen.textContent());
+await page.getByLabel('Move the red probe').check();
+await page.locator('.meter .spot').nth(3).click({ force: true });
+check('a click in the picture moves the probe', await until(async () => (await page.getByLabel('Red probe on').inputValue()) !== 'pin:3V3'));
+await page.getByLabel('Red probe on').selectOption('pin:3V3');
+await page.getByLabel('My meter says').fill('3,28');
+check('a close real reading passes', await until(async () => (await page.locator('.meter p.ok').count()) === 1));
+await page.locator('.meter').scrollIntoViewIfNeeded(); await shot('meter');
+await button('Stop').click();
+
+// The light show.
+await menu('Design a light show…');
+await button('red').click();
+await page.getByLabel('Step 1, light 1:', { exact: false }).click();
+check('a square takes the colour', await until(async () => (await page.getByLabel('Step 1, light 1: red').count()) === 1));
+const rows = () => page.locator('.show-steps > li').count(), had = await rows();
+await button('Copy, moved along').first().click();
+check('a step can be copied one place along', (await rows()) === had + 1 && (await page.getByLabel('Step 2, light 2: red').count()) === 1);
+await button('Undo').click();
+check('undo takes it back', await until(async () => (await rows()) === had));
+await button('Play a preview').click(); await shot('lights'); await button('Stop the preview').click();
+await button('Put it in this project').click();
+if (await button('Add it anyway').count()) await button('Add it anyway').click();
+check('the show goes into the project', await until(async () => page.evaluate(() => [...window.fake.projects.values()].some((p) => p.meta.name === 'Bracelet' && p.files['lightshow.h']))));
+
+// Leaving a project backs it up.
+const made = (await calls()).filter((c) => c === 'backup').length;
+await button('All projects').click(); await page.waitForSelector('.side');
+check('leaving a project backs it up', await until(async () => (await calls()).filter((c) => c === 'backup').length > made));
+
+const real = errors.filter((e) => !/^Applying inline style/.test(e));
+check('no errors behind the scenes', real.length === 0, real.slice(0, 5).join(' | '));
+await close();
+done();

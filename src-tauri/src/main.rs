@@ -48,6 +48,9 @@ fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
         let board = project.meta.board;
         if matches!(result, Ok(tools::Built::Ready)) {
             result = tools.esp32_image(&project.slug, board, &cancel).and_then(|image| {
+                if project.files.contains_key("talk.h") {
+                    return two_boards(paths, &image);
+                }
                 let (send, got) = std::sync::mpsc::channel();
                 let sim = esp32sim::Esp32Sim::default();
                 sim.start(paths, &image, move |k, t| { let _ = send.send((k.to_string(), t)); })?;
@@ -90,6 +93,34 @@ fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
     good.then_some(()).ok_or_else(|| "failed".into())
 }
 
+/// Runs the same program on two simulated boards and carries their messages, as the screens do.
+/// Each one says OK when it has heard the other.
+fn two_boards(paths: &paths::Paths, image: &std::path::Path) -> Res<tools::Built> {
+    let copy = image.with_file_name("flash-2.bin");
+    std::fs::copy(image, &copy).map_err(|e| e.to_string())?;
+    let sims = [esp32sim::Esp32Sim::default(), esp32sim::Esp32Sim::default()];
+    let (send, got) = std::sync::mpsc::channel();
+    for (i, file) in [image, &copy].into_iter().enumerate() {
+        let send = send.clone();
+        sims[i].start(paths, file, move |k, t| { if k == "serial" { let _ = send.send((i, t)); } })?;
+        let idle: Vec<_> = [37, 38].map(|gpio| esp32sim::Input::Pin { gpio, level: true }).into();
+        let _ = sims[i].send(&idle);
+    }
+    let mut text = [String::new(), String::new()];
+    let mut read = [0, 0];
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(40);
+    while std::time::Instant::now() < end && !text.iter().all(|t| t.contains("SELF-TEST OK")) {
+        let Ok((i, t)) = got.recv_timeout(std::time::Duration::from_secs(1)) else { continue };
+        text[i].push_str(&t);
+        while let Some((message, used)) = text[i][read[i]..].split_once('\u{3}').and_then(|(before, m)| m.split_once('\u{4}').map(|(m, _)| (m.to_owned(), before.len() + m.len() + 2))) {
+            read[i] += used;
+            let _ = sims[1 - i].send(&[esp32sim::Input::Serial { text: format!("\u{1}{message}\n") }]);
+        }
+    }
+    sims.iter().for_each(esp32sim::Esp32Sim::stop);
+    if text.iter().all(|t| t.contains("SELF-TEST OK")) { Ok(tools::Built::Ready) } else { Err(format!("The two boards said: {text:?}")) }
+}
+
 fn main() {
     let builder = tauri::Builder::default();
     // Opening a project file while Voltwren is running hands the file to the window that is already there.
@@ -106,6 +137,7 @@ fn main() {
     }));
     builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let docs = app.path().document_dir().or_else(|_| app.path().home_dir())?;
             let paths = paths::Paths {
@@ -120,6 +152,7 @@ fn main() {
                     std::process::exit(self_test(&paths, folder, report).is_err() as i32);
                 }
             }
+            app.manage(Newer::default());
             app.manage(Opened(Mutex::new(file_in(&args))));
             app.manage(Core {
                 tools: tools::Tools { paths },
@@ -133,7 +166,7 @@ fn main() {
             get_settings, save_settings, list_projects, create_project, open_project, save_project, delete_project,
             import_sketch, import_shared, opened_file, share_warnings, export_shared, history_list, history_keep, history_restore,
             log_read, log_add, log_photo, log_export, run_save, run_list, run_read, secret_names, secret_set,
-            secret_delete, backup_state, backup_set_up, backup_folder, backup_now, backup_changed, backup_restore, backup_restore_all, build,
+            secret_delete, backup_state, backup_set_up, backup_folder, backup_now, backup_changed, backup_restore, backup_restore_all, update_check, update_install, build,
             approve_scripts, upload, cancel_job, sim_start, sim_send, sim_stop, library_search, library_licences,
             list_ports, open_terminal, wireless_ready, upload_wireless, import_parts, own_parts, check_board, monitor_open, monitor_close, monitor_send, monitor_window
         ])

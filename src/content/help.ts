@@ -50,6 +50,39 @@ Each reading gets its own strip, so a small number and a big one are both easy t
 Pause stops the picture, not the program. Drag across the graph to zoom in, and double-click to zoom out.
 Save run keeps the readings in your project. Compare puts two runs on top of each other.
 Save run writes a CSV file, which opens in Excel. You will find it in the project's "runs" folder.`),
+  t('meter', 'Use the multimeter', `
+A multimeter measures what your circuit is really doing. Practise with one here before you pick up your own.
+1. Open the Bench tab, press Run, then open Multimeter.
+1. Pick the black probe and click a GND point in the picture.
+1. Pick the red probe and click the point you want to check.
+1. Read the volts, and the line that explains them.
+Then try the same two points on your real circuit. Put the black lead in COM and the red lead in the socket marked V. Turn the dial to 20 in the DC volts part.
+Type what your meter says, and Voltwren tells you if it is close enough, or what to look for.
+Only measure circuits that run from USB or small batteries. Never measure anything that plugs into the wall.`),
+  t('lights', 'Design a light show', `
+Paint a pattern for a colour LED strip, and Voltwren writes the code.
+1. Open More, then Design a light show.
+1. Pick a pattern to start from, or paint your own. Each row is a step in time, and each square is one light.
+1. Set how long each step lasts, in milliseconds. 1000 is one second. Fade in blends from the step before.
+1. Press Play a preview.
+1. Press Put it in this project, then Run.
+The show runs while the rest of your program carries on, as long as your loop has no long delay in it.
+To change it later, open the Lights tab again, then press Update the show in this project.
+Avoid flashing the whole strip more than 3 times a second. Fast flashing can cause a seizure in some people.`),
+  t('talk', 'Two boards talking', `
+Two ESP32 boards can send each other short messages by radio, without a router. A button on a bracelet can light up a necklace. It works in Arduino C++.
+1. Open More, then Two boards talking.
+1. Press Make a bracelet and a necklace. You get two projects that already work.
+1. Press Run both, then press the button on one board. Watch the light on the other.
+1. Tick "Move them too far apart" to see what happens when a message gets lost.
+In your code, sendMessage("hello") sends, and nextMessage() gives you what arrived.
+To use real boards, upload each project to its own board. The name in startTalking must be the same on both.
+In the simulator Voltwren carries the messages, so it can't show you how far the real radio reaches.
+The messages aren't secret, and some get lost. Don't rely on them for anything that keeps someone safe.`),
+  t('updates', 'Get a new version of Voltwren', `
+Voltwren looks for a new version when it starts. When there is one, a bar at the top says so. Press Update now. Voltwren closes, updates and opens again. Your projects stay as they are.
+It checks that the update really came from Voltwren's maker before it installs it.
+To look yourself, open Settings and press Look for a new version now. You can also turn the check off there.`),
   t('step', 'Run one line at a time', `
 Press Step, or F10 in the editor. Your program stops before each line.
 1. Press Next line, or F10, to run that line and stop at the next one.
@@ -65,7 +98,7 @@ Tools, wires and boards have no code of their own. Neither do parts Voltwren doe
 The simulator runs your real program, not a copy of it. On the Uno and the original ESP32 it runs the same file that goes on the board. For an Uno R4 it uses an older Uno, and for a XIAO or an ESP32-C3 it uses an original ESP32, built from the same code with the pins matched up.
 It knows these parts: LED, button, dial, light sensor, temperature sensor, distance sensor, buzzer, servo, text display, colour LED strip, OLED screen and motion sensor.
 It can't do these things yet:
-- Wi-Fi and Bluetooth
+- Wi-Fi and Bluetooth (short messages between two ESP32 boards do work, in the Two boards tab)
 - parts that aren't on that list
 - faults such as a loose wire or a weak battery
 So a program that works here can still need changes on a real board. Test anything that matters on the real thing.`),
@@ -133,6 +166,8 @@ To keep an encrypted copy online:
 1. Choose a passphrase. Four random words work well.
 1. Write the recovery key on paper, and keep it somewhere safe.
 1. Pick a folder that OneDrive, Google Drive or Dropbox already copies online.
+After that, it backs up by itself when you leave a project, and every half hour. You can turn that off in Settings.
+If this computer breaks, install Voltwren on another one. Open Settings, then Backup. Type your passphrase or your recovery key, press "New computer? Open them all", and pick the same folder.
 Voltwren locks each backup before it leaves the app. The online service can't read it, or see the project's name.
 If you lose both the passphrase and the recovery key, nobody can open the backups. That includes us.`),
   t('history', 'Go back to an earlier version', `

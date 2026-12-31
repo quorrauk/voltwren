@@ -1,6 +1,6 @@
 [package]
 name = "voltwren"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 publish = false
 
@@ -18,6 +18,7 @@ serialport = { version = "4", default-features = false }
 sha2 = "0.10"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
 time = { version = "0.3", features = ["formatting"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 

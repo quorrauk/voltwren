@@ -15,6 +15,8 @@ import { LessonPanel } from './Lessons';
 import { HistoryPanel, LibrariesPanel, LogPanel } from './Panels';
 import { SerialPane } from './Monitor';
 import { Paper } from './Sheet';
+import { canTalk, talks } from '../content/talk';
+import { TalkPanel } from './Talk';
 import { LightsPanel } from './Lights';
 import { WirelessPanel } from './Wireless';
 import { WiringPanel } from './Wiring';
@@ -28,7 +30,7 @@ export function Workspace() {
   const tabs: [Tab, string][] = [
     ...(lesson.value ? [['lesson', 'Lesson'] as [Tab, string]] : []), ['bench', 'Bench'], ['wiring', 'Wiring'],
     ...(tab.value === 'lights' || p.wiring.parts.some((x) => x.kind === 'strip') ? [['lights', 'Lights'] as [Tab, string]] : []),
-    ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries'] as [Tab, string]] : []), ...(tab.value === 'wireless' || isWireless(p.files) ? [['wireless', 'Wireless'] as [Tab, string]] : []), ['history', 'History'], ['log', 'Log'], ['help', 'Help'],
+    ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries'] as [Tab, string]] : []), ...(canTalk(p.meta) && (tab.value === 'talk' || talks(p.files)) ? [['talk', 'Two boards'] as [Tab, string]] : []), ...(tab.value === 'wireless' || isWireless(p.files) ? [['wireless', 'Wireless'] as [Tab, string]] : []), ['history', 'History'], ['log', 'Log'], ['help', 'Help'],
   ];
   const wrong = warnings.value.filter((w) => w.level !== 'care').length;
   return (
@@ -78,7 +80,7 @@ export function Workspace() {
           ))}
         </div>
         <div id="tab-body" class="tab-body" role="tabpanel" aria-labelledby={`tab-${tab.value}`} tabIndex={0}>
-          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'lights' ? <LightsPanel key={p.slug} /> : tab.value === 'wireless' ? <WirelessPanel key={p.slug} /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
+          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'talk' ? <TalkPanel key={p.slug} /> : tab.value === 'lights' ? <LightsPanel key={p.slug} /> : tab.value === 'wireless' ? <WirelessPanel key={p.slug} /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
             : tab.value === 'log' ? <LogPanel key={p.slug} /> : tab.value === 'help' ? <HelpPanel /> : <Bench />}
         </div>
       </section>
@@ -157,6 +159,7 @@ function Menu() {
         })}>Copy for {boardName(other)}…</button>)}
         {p.meta.lang === 'cpp' && <button onClick={act(tidy)}>Tidy the code</button>}
         {BOARDS[p.meta.board].family === 'esp32' && p.meta.lang === 'cpp' && <button onClick={act(() => (tab.value = 'wireless'))}>Upload over Wi-Fi…</button>}
+        {canTalk(p.meta) && <button onClick={act(() => (tab.value = 'talk'))}>Two boards talking…</button>}
         <button onClick={act(() => (tab.value = 'lights'))}>Design a light show…</button>
         <button onClick={act(backToWorking)}>Go back to the last version that worked</button>
         <button onClick={act(() => print('sheet'))}>Print a build sheet…</button>

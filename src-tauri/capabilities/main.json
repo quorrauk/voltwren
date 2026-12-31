@@ -39,6 +39,8 @@
     "allow-backup-now",
     "allow-backup-restore",
     "allow-backup-changed",
+    "allow-update-check",
+    "allow-update-install",
     "allow-backup-restore-all",
     "allow-build",
     "allow-approve-scripts",

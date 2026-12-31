@@ -154,7 +154,8 @@ impl Tools {
                 paths::write(&path, text.as_bytes())?;
             }
         }
-        if !secrets.is_empty() {
+        // talk.h asks this file whether it is in the simulator.
+        if !secrets.is_empty() || project.files.contains_key("talk.h") {
             match project.meta.lang {
                 Lang::Cpp => paths::write(&src.join("secrets.h"), crate::secrets::header(secrets, simulate).as_bytes())?,
                 Lang::Python => paths::write(&src.join("secrets.py"), crate::secrets::python(secrets).as_bytes())?,

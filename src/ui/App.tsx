@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { asking, attempt, boardName, checkBoard, isDark, page, plugged, project, say, show, swapColours, toast, type Page } from '../state';
+import { asking, attempt, boardName, checkBoard, installUpdate, isDark, newer, page, plugged, project, say, show, swapColours, tell, toast, type Page } from '../state';
 import { core } from '../bridge';
 import { Badges } from './Badges';
 import { HelpPage } from './Help';
@@ -15,6 +15,12 @@ export function App() {
   const p = page.value;
   return (
     <>
+      {newer.value && !asking.value && !(plugged.value) && (
+        <div class="plugged" role="status">
+          <p><b>Voltwren {newer.value.version} is ready.</b> It closes and opens again. Your projects stay as they are.</p>
+          <div class="row"><button class="go" onClick={() => void installUpdate()}>Update now</button>{newer.value.notes && <button onClick={() => void tell(`New in ${newer.value!.version}`, newer.value!.notes!.replace(/^#+ */gm, '').replace(/\*\*/g, ''))}>What's new</button>}<button onClick={() => (newer.value = null)}>Later</button></div>
+        </div>
+      )}
       {plugged.value && !asking.value && (
         <div class="plugged" role="status">
           <p><b>Something was plugged in on {plugged.value.name}.</b> {plugged.value.likely ? `It looks like an ${boardName(plugged.value.likely)}.` : `Windows calls it "${plugged.value.label}".`}</p>

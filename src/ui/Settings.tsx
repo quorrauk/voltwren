@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { core } from '../bridge';
-import { ask, attempt, backUp, change, say, settings, show } from '../state';
+import { ask, attempt, backUp, change, lookForUpdate, say, settings, show } from '../state';
 
 export function SettingsPage() {
   const s = settings.value;
@@ -19,7 +19,9 @@ export function SettingsPage() {
       <Backup />
       <section class="card">
         <h2>About</h2>
-        <p>Voltwren {__VERSION__}. No accounts and no tracking. It goes online only to download board tools and libraries, and when you search for a library.</p>
+        <p>Voltwren {__VERSION__}. No accounts and no tracking. It goes online to download board tools and libraries, when you search for a library, and to look for a new version.</p>
+        <label class="tick"><input type="checkbox" checked={s.autoUpdate} onChange={(e) => change({ autoUpdate: e.currentTarget.checked })} /> Look for a new version by itself. It asks before it installs one</label>
+        <button onClick={() => void lookForUpdate(true)}>Look for a new version now</button>
         <p>Voltwren uses open-source software. The licences are in the LICENCES folder where Voltwren is installed. The ESP32 simulator is a separate program under the GPL, with its source details beside it.</p>
       </section>
     </div>
@@ -76,7 +78,7 @@ function Backup() {
           <p>{state.folder ? <>Backups go to <code>{state.folder}</code>. {state.last ? `The last one was made on ${new Date(state.last).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'None have been made yet.'}</> : 'Now pick the folder.'}</p>
           <button class={state.folder ? '' : 'go'} onClick={async () => { if (await attempt('The folder was not set', core.backupFolder)) await backUp(true); void load(); }}>{state.folder ? 'Change the folder' : 'Pick a folder'}</button>
           {state.folder && <button onClick={async () => { await backUp(true); void load(); }}>Back up everything now</button>}
-          <label class="tick"><input type="checkbox" checked={settings.value.autoBackup} onChange={(e) => change({ autoBackup: e.currentTarget.checked })} /> Back up projects that changed by itself, when you leave one and every half hour</label>
+          <label class="tick"><input type="checkbox" checked={settings.value.autoBackup} onChange={(e) => change({ autoBackup: e.currentTarget.checked })} /> Back up by itself, when you leave a project and every half hour</label>
         </>
       )}
       <h3>Open a backup</h3>

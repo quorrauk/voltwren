@@ -311,6 +311,34 @@ pub async fn backup_restore(app: AppHandle, core: C<'_>, key: String) -> Res<Opt
     tauri::async_runtime::spawn_blocking(move || backup::restore(&p, &f, &key)).await.map_err(|e| e.to_string())?.map(Some)
 }
 
+// ---- new versions of Voltwren
+
+/// The new version that was found, until the person installs it.
+#[derive(Default)]
+pub struct Newer(Mutex<Option<tauri_plugin_updater::Update>>);
+
+/// Looks for a newer version. The address and the key that must have signed it are fixed in tauri.conf.json.
+#[tauri::command]
+pub async fn update_check(app: AppHandle, newer: State<'_, Newer>) -> Res<Option<Value>> {
+    use tauri_plugin_updater::UpdaterExt;
+    let found = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| format!("Voltwren could not look for a new version. {e}"))?;
+    let say = found.as_ref().map(|u| json!({ "version": u.version, "notes": u.body }));
+    *newer.0.lock().unwrap() = found;
+    Ok(say)
+}
+/// Downloads the version that was found, checks its signature, and starts its installer. Windows then closes this one.
+#[tauri::command]
+pub async fn update_install(app: AppHandle, core: C<'_>, newer: State<'_, Newer>) -> Res<()> {
+    if core.job.lock().unwrap().is_some() {
+        return Err("Voltwren is still building or uploading. Try again when it has finished.".into());
+    }
+    let found = newer.0.lock().unwrap().clone().ok_or("There is no new version to install.")?;
+    let file = found.download(|_, _| {}, || {}).await.map_err(|e| format!("The new version could not be downloaded, so nothing has changed. {e}"))?;
+    core.sims.iter().for_each(Esp32Sim::stop);
+    found.install(file).map_err(|e| format!("The new version could not be installed. {e}"))?;
+    app.restart();
+}
+
 // ---- build, upload, simulate
 
 #[tauri::command(async)]

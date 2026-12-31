@@ -10,6 +10,7 @@ export interface Settings {
   wirePatterns: boolean;
   lessMotion: boolean;
   autoBackup: boolean;
+  autoUpdate: boolean;
   done: string[];
   parts: string[];
   who: string;
@@ -67,6 +68,9 @@ const real = {
   backupSetUp: (passphrase: string) => invoke<string>('backup_set_up', { passphrase }),
   backupFolder: () => invoke<boolean>('backup_folder'),
   backupNow: (slug: string) => invoke<string>('backup_now', { slug }),
+  updateCheck: () => invoke<{ version: string; notes: string | null } | null>('update_check'),
+  /** Installs the version that updateCheck found. The app closes and opens again. */
+  updateInstall: () => invoke<void>('update_install'),
   /** Backs up every project that changed since its last backup. */
   backupChanged: () => invoke<{ made: number; problem: string | null }>('backup_changed'),
   /** Opens the newest backup of every project in a folder the person picks, or null. */
