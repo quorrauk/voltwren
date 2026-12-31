@@ -34,6 +34,12 @@ describe('reading code', () => {
     const py = 'from machine import Pin\nPINS = [18, 19]\nlights = [Pin(n, Pin.OUT) for n in PINS]\n';
     expect(findPins(make('esp32', 'python', py)).map((p) => p.pin)).toEqual(['18', '19']);
   });
+  it('follows a name to another name, and either side of a choice', () => {
+    const xiao = 'const int BUTTON = D1;\nconst int OK = D2, BAD = D3;\nbool failed = false;\nint first = 0;\nvoid setup() { pinMode(BUTTON, INPUT_PULLUP); for (int p : { OK, BAD }) pinMode(p, OUTPUT); }\nvoid loop() { digitalWrite(failed ? BAD : OK, HIGH); digitalWrite(first ? BAD : OK, LOW); }';
+    expect([...new Set(findPins(make('xiao', 'cpp', xiao)).map((p) => p.pin))].sort()).toEqual(['D1', 'D2', 'D3']);
+    const two = 'Adafruit_NeoPixel a(12, D0, NEO_GRB + NEO_KHZ800), b(12, D6, NEO_GRB + NEO_KHZ800);';
+    expect(findPins(make('xiao', 'cpp', two)).map((p) => p.pin).filter((p) => p[0] === 'D')).toEqual(expect.arrayContaining(['D0', 'D6']));
+  });
   it('sees a pin handed to a library', () => {
     const code = '#include <Adafruit_NeoPixel.h>\nAdafruit_NeoPixel strip(8, 6, NEO_GRB);\nvoid setup() { strip.begin(); }';
     expect(says(make('uno', 'cpp', code, [P('s', 'strip', 'Strip', '6')]), 'fix')).toBe('');
