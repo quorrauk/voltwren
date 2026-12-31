@@ -18,11 +18,11 @@ import { DARK, type Pins, type Shown } from './sim/types';
 import { partDoing, standInPins, startValue, toInputs, type Bench } from './sim/world';
 
 export type Page = 'home' | 'learn' | 'bugs' | 'samples' | 'parts' | 'badges' | 'help' | 'settings' | 'project';
-export type Tab = 'lesson' | 'bench' | 'wiring' | 'wireless' | 'libraries' | 'history' | 'log' | 'help';
+export type Tab = 'lesson' | 'bench' | 'wiring' | 'lights' | 'talk' | 'wireless' | 'libraries' | 'history' | 'log' | 'help';
 
 export const page = signal<Page>('home');
 export const tab = signal<Tab>('bench');
-export const settings = signal<Settings>({ theme: 'auto', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, done: [], parts: [], who: '' });
+export const settings = signal<Settings>({ theme: 'auto', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, autoBackup: true, done: [], parts: [], who: '' });
 export const project = signal<Project | null>(null);
 export const file = signal('');
 export const unsaved = signal(false);
@@ -169,6 +169,7 @@ export async function leave() {
   await closeLine();
   project.value = null;
   page.value = 'home';
+  void backUp();
 }
 export const create = (meta: Meta, wiring: Wiring, files: Record<string, string>) =>
   attempt('The project was not made', async () => show(await core.createProject(meta, wiring, files)));
@@ -180,6 +181,25 @@ export async function openLesson(l: Lesson) {
   }
   const p = lessonProject(l);
   return create(p.meta, p.wiring, p.files);
+}
+
+// ---- backups
+
+/** Why the last automatic backup failed. Shown on the Projects page until one works. */
+export const backupTrouble = signal<string | null>(null);
+/** Backs up every project that changed. `asked` is true when the person pressed a button for it. */
+export async function backUp(asked = false) {
+  if (!asked && !settings.value.autoBackup) return;
+  try {
+    const s = await core.backupState();
+    if (!s.ready || !s.folder) return;
+    const r = await core.backupChanged();
+    backupTrouble.value = r.problem;
+    if (asked) say(r.problem ?? (r.made ? `${r.made} ${r.made === 1 ? 'project' : 'projects'} backed up.` : 'Everything is backed up already.'));
+  } catch (e) {
+    backupTrouble.value = sentence(e);
+    if (asked) say(backupTrouble.value);
+  }
 }
 
 // ---- running
@@ -616,6 +636,8 @@ export async function startApp() {
   });
   addEventListener('beforeunload', () => void save());
   if (core.window() === 'main') {
+    void backUp();
+    setInterval(() => void save().then(() => backUp()), 30 * 60_000);
     void findPorts();
     setInterval(() => running.value === 'no' && !document.hidden && void findPorts(), 4000);
     await core.onOpened(() => void openedFile());

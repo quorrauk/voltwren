@@ -7,7 +7,7 @@ export function install() {
   const kept = new Map<string, { k: Kept; p: Project }[]>();
   const runs = new Map<string, Map<string, string>>();
   const logs = new Map<string, Log>();
-  let settings = { theme: 'light', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, done: [], parts: [], who: '' } as Awaited<ReturnType<Bridge['getSettings']>>;
+  let settings = { theme: 'light', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, autoBackup: true, done: [], parts: [], who: '' } as Awaited<ReturnType<Bridge['getSettings']>>;
   let secrets: string[] = [], ready = false, folder: string | null = null, n = 0;
   const calls: string[] = [];
   const copy = <T>(x: T): T => structuredClone(x);
@@ -39,8 +39,8 @@ export function install() {
     runList: async (s) => [...(runs.get(s)?.keys() ?? [])],
     runRead: async (s, name) => runs.get(s)!.get(name)!,
     secretNames: async () => secrets, secretSet: async (x) => void (secrets = [...new Set([...secrets, x])]), secretDelete: async (x) => void (secrets = secrets.filter((y) => y !== x)),
-    backupState: async () => ({ ready, folder }), backupSetUp: async () => ((ready = true), 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789'), backupFolder: async () => ((folder = 'C:\\OneDrive\\Backups'), true),
-    backupNow: async () => 'vw-1.vwbackup', backupRestore: async () => null,
+    backupState: async () => ({ ready, folder, last: null }), backupSetUp: async () => ((ready = true), 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789'), backupFolder: async () => ((folder = 'C:\\OneDrive\\Backups'), true),
+    backupNow: async () => 'vw-1.vwbackup', backupRestore: async () => null, backupChanged: async () => (calls.push('backup'), { made: 1, problem: null }), backupRestoreAll: async () => ({ opened: 2, failed: 0 }),
     openedFile: async () => { const p = steer.opened; steer.opened = null; if (!p) return null; const made = { slug: `p${++n}`, ...copy(p) } as Project; projects.set(made.slug, made); return copy(made); },
     onOpened: async (f) => (Object.assign(window, { fileOpened: f }), () => {}),
     build: async (slug, _standIn, on, stepped) => {

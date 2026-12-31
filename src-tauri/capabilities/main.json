@@ -38,6 +38,8 @@
     "allow-backup-folder",
     "allow-backup-now",
     "allow-backup-restore",
+    "allow-backup-changed",
+    "allow-backup-restore-all",
     "allow-build",
     "allow-approve-scripts",
     "allow-upload",

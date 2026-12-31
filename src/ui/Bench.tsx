@@ -5,6 +5,7 @@ import type { Part } from '../model/types';
 import { ownLight, partDoing, startValue, type Doing } from '../sim/world';
 import { bench, shown, pins, project, running, setBench, strain, tab } from '../state';
 import { Graph } from './Graph';
+import { Meter } from './Meter';
 import { StepPanel } from './Steps';
 import { hasSums, SumsCard } from './Sums';
 
@@ -33,6 +34,7 @@ export function Bench() {
         <button onClick={() => (tab.value = 'wiring')}>{parts.length ? 'Change parts' : 'Add parts'}</button>
         {parts.some((x) => x.kind === 'buzzer') && <label class="tick"><input type="checkbox" checked={sound} onChange={(e) => setSound(e.currentTarget.checked)} /> Play the buzzer's sound</label>}
       </div>
+      <Meter />
       <Graph />
     </>
   );

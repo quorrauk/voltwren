@@ -141,7 +141,7 @@ export function esp32Lines(i: Inputs, was: Map<string, string>): SimInput[] {
 /** Two pins an original ESP32 has inside but no board brings out. A program with stops looks at them. */
 const ASK = 37, MOVE = 38;
 /** `standIn` says which simulator pin plays each of the board's pins, when they differ. */
-export function startEsp32(slug: string, standIn: Record<number, number> | null, inputs: Inputs, hear: Hear, steps: Stepped | null = null): Engine {
+export function startEsp32(slug: string, standIn: Record<number, number> | null, inputs: Inputs, hear: Hear, steps: Stepped | null = null, second = false): Engine {
   const pins: Pins = {}, wires = new Wires(), was = new Map<string, string>(), { motion } = wires;
   const back = standIn && Object.fromEntries(Object.entries(standIn).map(([mine, its]) => [its, Number(mine)]));
   const pwm = new Set<number>();
@@ -160,7 +160,7 @@ export function startEsp32(slug: string, standIn: Record<number, number> | null,
       was.set('m', text);
       asleep = false;
     }
-    if (lines.length) core.simSend(lines).catch(() => {});
+    if (lines.length) core.simSend(second, lines).catch(() => {});
   };
   /** The simulator keeps a sensor's memory itself, so it needs new readings when the program changes the sensor's settings. */
   const wrote = (m: { addr: number; start: number; hex: string }) => {
@@ -179,9 +179,9 @@ export function startEsp32(slug: string, standIn: Record<number, number> | null,
   };
   const pause = (on: boolean) => {
     moved = !moved;
-    core.simSend([{ t: 'pin', gpio: ASK, level: !on }, { t: 'pin', gpio: MOVE, level: moved }]).catch(() => {});
+    core.simSend(second, [{ t: 'pin', gpio: ASK, level: !on }, { t: 'pin', gpio: MOVE, level: moved }]).catch(() => {});
   };
-  core.simStart(slug, (kind, text) => {
+  core.simStart(second, slug, (kind, text) => {
     if (over) return;
     if (kind === 'serial') {
       if (!steps) return hear.text(text);
@@ -214,8 +214,8 @@ export function startEsp32(slug: string, standIn: Record<number, number> | null,
         if (!over) hear.state({ ...pins }, show(wires, strips));
       });
     }
-  }).then(() => { up = true; if (steps) core.simSend([{ t: 'pin', gpio: ASK, level: false }, { t: 'pin', gpio: MOVE, level: false }]).catch(() => {}); send(now); hear.started(); }, (e) => end(sentence(e)));
-  return { set: send, type: (text) => void core.simSend([{ t: 'serial', text }]).catch(() => {}), pause, stop: () => { core.simStop(); end(null); } };
+  }).then(() => { up = true; if (steps) core.simSend(second, [{ t: 'pin', gpio: ASK, level: false }, { t: 'pin', gpio: MOVE, level: false }]).catch(() => {}); send(now); hear.started(); }, (e) => end(sentence(e)));
+  return { set: send, type: (text) => void core.simSend(second, [{ t: 'serial', text }]).catch(() => {}), pause, stop: () => { core.simStop(second); end(null); } };
 }
 
 /** Runs a lesson's test. A worker that takes too long is stopped. */

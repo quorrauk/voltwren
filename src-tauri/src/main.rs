@@ -123,7 +123,7 @@ fn main() {
             app.manage(Opened(Mutex::new(file_in(&args))));
             app.manage(Core {
                 tools: tools::Tools { paths },
-                sim: Default::default(),
+                sims: Default::default(),
                 monitor: Default::default(),
                 job: Mutex::new(None),
             });
@@ -133,7 +133,7 @@ fn main() {
             get_settings, save_settings, list_projects, create_project, open_project, save_project, delete_project,
             import_sketch, import_shared, opened_file, share_warnings, export_shared, history_list, history_keep, history_restore,
             log_read, log_add, log_photo, log_export, run_save, run_list, run_read, secret_names, secret_set,
-            secret_delete, backup_state, backup_set_up, backup_folder, backup_now, backup_restore, build,
+            secret_delete, backup_state, backup_set_up, backup_folder, backup_now, backup_changed, backup_restore, backup_restore_all, build,
             approve_scripts, upload, cancel_job, sim_start, sim_send, sim_stop, library_search, library_licences,
             list_ports, open_terminal, wireless_ready, upload_wireless, import_parts, own_parts, check_board, monitor_open, monitor_close, monitor_send, monitor_window
         ])

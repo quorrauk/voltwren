@@ -169,6 +169,16 @@ dialog { border: 1px solid var(--edge); border-radius: 10px; background: var(--c
 .recovery { font: 700 1.25rem/1.7 var(--mono); background: var(--paper); padding: 0.75rem 1rem; border-radius: 6px; user-select: all; }
 .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 0.6rem 1.1rem; border-radius: 8px; z-index: 50; max-width: 90vw; } .toast:empty { display: none; }
 .still *, .still *::before { transition: none !important; animation: none !important; }
+.meter .screen { font: 700 2.2rem/1.1 var(--mono); background: #cfd8c0; color: #12200f; border: 3px solid var(--ink); border-radius: 8px; padding: 0.5rem 1rem; min-width: 9ch; text-align: right; display: inline-block; }
+.meter .leads { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; } .meter .leads select { max-width: 16rem; }
+.meter fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 0.75rem; }
+.spot { cursor: pointer; } .spot .reach { fill: transparent; } .spot .metal { fill: var(--card); stroke: var(--ink); stroke-width: 1.5; } .spot:hover .metal { fill: var(--pick); }
+.probe { pointer-events: none; } .probe path { stroke: #fff; stroke-width: 1; } .probe.red { fill: #d3222a; } .probe.black { fill: #111; } .probe text { font-weight: 700; fill: var(--ink); }
+.lights input[type=number] { width: 5.5rem; } .swatch { width: 2.1rem; height: 2.1rem; padding: 0; background: var(--c); border: 1px solid var(--ink); } .swatch[aria-pressed=true] { outline: 3px solid var(--go); outline-offset: 2px; background: var(--c); }
+.lights .preview { background: #111; border-radius: 8px; padding: 0.6rem; display: flex; flex-wrap: wrap; gap: 6px; margin: 0.5rem 0; } .lights .preview i { width: 16px; height: 16px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.show-steps { padding-left: 2.2rem; } .show-steps li { margin-bottom: 0.75rem; } .show-steps .squares { display: flex; touch-action: none; }
+.show-steps .squares button { flex: none; width: 26px; height: 30px; min-height: 0; padding: 0; border: 1px solid #777; border-radius: 0; background: var(--c); } .show-steps .squares button:hover, .show-steps .squares button:focus-visible { outline: 2px solid var(--go); z-index: 1; }
+.show-steps .tools { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.25rem; } .show-steps .tools button { padding: 0.15rem 0.6rem; min-height: 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (max-width: 900px) {
   .work, .plugged ~ .work { height: auto; min-height: 100vh; grid-template: auto auto 24rem auto 18rem / minmax(0, 1fr); grid-template-areas: "bar" "status" "code" "panel" "out"; } .panel { margin-top: 0.75rem; }

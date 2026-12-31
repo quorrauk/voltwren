@@ -3,8 +3,13 @@ import type { Diagram as Drawn } from '../model/diagram';
 import type { Board } from '../model/types';
 import { settings } from '../state';
 
-/** The board, the parts and a numbered wire for each connection. With `pick`, each part is a button. */
-export function Diagram({ d, board, picked, pick }: { d: Drawn; board: Board; picked?: string | null; pick?: (id: string) => void }) {
+export interface Probes { red: string; black: string; touch: (point: string) => void }
+/** The board, the parts and a numbered wire for each connection. With `pick`, each part is a button. With `probes`, each metal point is one. */
+export function Diagram({ d, board, picked, pick, probes }: { d: Drawn; board: Board; picked?: string | null; pick?: (id: string) => void; probes?: Probes }) {
+  const spots = probes && [
+    ...d.pins.map((q) => ({ at: `pin:${q.id}`, x: q.x, y: q.y, name: q.id })),
+    ...d.boxes.flatMap((b) => b.rows.map((r, i) => ({ at: `part:${b.part.id}:${i}`, x: b.side === 'left' ? b.x + b.w : b.x, y: r.y, name: `${b.part.name}, ${r.label}` }))),
+  ];
   return (
     <svg class={`diagram ${settings.value.wirePatterns ? 'patterns' : ''}`} viewBox={`0 0 ${d.width} ${d.height}`} width={d.width} role={pick ? 'group' : 'img'} aria-label="Wiring diagram. The same connections are listed below.">
       <rect x={d.board.x} y={d.board.y} width={d.board.w} height={d.board.h} rx="8" class={`pcb ${BOARDS[board].family}`} />
@@ -24,7 +29,13 @@ export function Diagram({ d, board, picked, pick }: { d: Drawn; board: Board; pi
       ))}
       {d.wires.map((w) => {
         const [x, y] = w.points[0]!, dir = w.points[1]![0] > x ? 1 : -1;
-        return <g key={`n${w.n}`} class="tag"><circle cx={x + dir * 12} cy={y} r="8" /><text x={x + dir * 12} y={y + 3.5} text-anchor="middle">{w.n}</text></g>;
+        return !probes && <g key={`n${w.n}`} class="tag"><circle cx={x + dir * 12} cy={y} r="8" /><text x={x + dir * 12} y={y + 3.5} text-anchor="middle">{w.n}</text></g>;
+      })}
+      {/* The lists beside the diagram do the same with a keyboard. */}
+      {spots?.map((s, i) => <g key={`s${i}`} class="spot" onClick={() => probes!.touch(s.at)}><title>{s.name}</title><circle class="reach" cx={s.x} cy={s.y} r="10" /><circle class="metal" cx={s.x} cy={s.y} r="4.5" /></g>)}
+      {probes && (['black', 'red'] as const).map((c) => {
+        const s = spots!.find((q) => q.at === probes[c]);
+        return s && <g key={c} class={`probe ${c}`} transform={`translate(${s.x} ${s.y})`}><path d={c === 'red' ? 'M0 0L-9 -26L-3 -28Z' : 'M0 0L9 -26L3 -28Z'} /><text x={c === 'red' ? -6 : 6} y="-31" text-anchor="middle">{c === 'red' ? '+' : '−'}</text></g>;
       })}
     </svg>
   );

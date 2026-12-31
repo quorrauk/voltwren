@@ -9,6 +9,7 @@ export interface Settings {
   easyFont: boolean;
   wirePatterns: boolean;
   lessMotion: boolean;
+  autoBackup: boolean;
   done: string[];
   parts: string[];
   who: string;
@@ -62,23 +63,28 @@ const real = {
   secretNames: () => invoke<string[]>('secret_names'),
   secretSet: (name: string, value: string) => invoke<void>('secret_set', { name, value }),
   secretDelete: (name: string) => invoke<void>('secret_delete', { name }),
-  backupState: () => invoke<{ ready: boolean; folder: string | null }>('backup_state'),
+  backupState: () => invoke<{ ready: boolean; folder: string | null; last: string | null }>('backup_state'),
   backupSetUp: (passphrase: string) => invoke<string>('backup_set_up', { passphrase }),
   backupFolder: () => invoke<boolean>('backup_folder'),
   backupNow: (slug: string) => invoke<string>('backup_now', { slug }),
+  /** Backs up every project that changed since its last backup. */
+  backupChanged: () => invoke<{ made: number; problem: string | null }>('backup_changed'),
+  /** Opens the newest backup of every project in a folder the person picks, or null. */
+  backupRestoreAll: (key: string) => invoke<{ opened: number; failed: number } | null>('backup_restore_all', { key }),
   backupRestore: (key: string) => invoke<string | null>('backup_restore', { key }),
   /** `standIn` says which simulator pin plays each of the board's pins, when they differ. `stepped` is a copy of the code with stops in it, for the simulator only. */
   build: (slug: string, standIn: Record<number, number> | null, on: (l: string) => void, stepped: Record<string, string> | null = null) => invoke<Built>('build', { slug, standIn, stepped, lines: lines(on) }),
   approveScripts: (scripts: Script[]) => invoke<void>('approve_scripts', { scripts }),
   upload: (slug: string, port: string, installMicropython: boolean, on: (l: string) => void) => invoke<Uploaded>('upload', { slug, port, installMicropython, lines: lines(on) }),
   cancelJob: () => invoke<void>('cancel_job'),
-  simStart: (slug: string, on: (kind: 'serial' | 'event' | 'end', text: string) => void) => {
+  /** `second` picks the other simulator, for when two boards talk. */
+  simStart: (second: boolean, slug: string, on: (kind: 'serial' | 'event' | 'end', text: string) => void) => {
     const events = new Channel<['serial' | 'event' | 'end', string]>();
     events.onmessage = ([k, t]) => on(k, t);
-    return invoke<void>('sim_start', { slug, events });
+    return invoke<void>('sim_start', { second, slug, events });
   },
-  simSend: (inputs: SimInput[]) => invoke<void>('sim_send', { inputs }),
-  simStop: () => invoke<void>('sim_stop'),
+  simSend: (second: boolean, inputs: SimInput[]) => invoke<void>('sim_send', { second, inputs }),
+  simStop: (second: boolean) => invoke<void>('sim_stop', { second }),
   librarySearch: (words: string) => invoke<Library[]>('library_search', { words }),
   libraryLicences: (slug: string) => invoke<Licence[]>('library_licences', { slug }),
   openTerminal: (slug: string) => invoke<void>('open_terminal', { slug }),
