@@ -45,6 +45,6 @@ Get-Checked "https://micropython.org/resources/firmware/ESP32_GENERIC-20260824-v
 # The zip holds its licence and says where its source is.
 $zip = "$here\esp32-sim-windows.zip"
 $got = (Get-FileHash $zip -Algorithm SHA256).Hash
-if ($got -ne "149c3d1ea7c96bec6b25cbd7af67fde3156ddf03d58d796c20e8f1eb90104799") { throw "The simulator does not match its fingerprint. Got $got" }
+if ($got -ne "9118570c96c482b6089fbeffdafd050ee00a4b77f27c146921e4559027ae07f5") { throw "The simulator does not match its fingerprint. Got $got" }
 Expand-Archive $zip "$out\esp32-sim"
 "{0:N0} MB in the kit" -f ((Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
