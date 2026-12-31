@@ -78,7 +78,14 @@ impl StandIn {
         let back: String = map.iter().map(|(k, v)| format!("    case {v}: return {k};\n")).collect();
         Ok(format!(
             "#include \"Arduino.h\"\n\nint8_t digitalPinToGPIONumber(int8_t pin) {{\n  switch (pin) {{\n{to}  }}\n  return -1;\n}}\n\n\
-             int8_t gpioNumberToDigitalPin(int8_t gpio) {{\n  switch (gpio) {{\n{back}  }}\n  return -1;\n}}\n"
+             int8_t gpioNumberToDigitalPin(int8_t gpio) {{\n  switch (gpio) {{\n{back}  }}\n  return -1;\n}}\n\n\
+             // Libraries written in C look for the plain names.\n\
+             extern \"C\" {{\n\
+             int8_t voltwrenToGpio(int8_t pin) __asm__(\"digitalPinToGPIONumber\");\n\
+             int8_t voltwrenToPin(int8_t gpio) __asm__(\"gpioNumberToDigitalPin\");\n\
+             int8_t voltwrenToGpio(int8_t pin) {{ return digitalPinToGPIONumber(pin); }}\n\
+             int8_t voltwrenToPin(int8_t gpio) {{ return gpioNumberToDigitalPin(gpio); }}\n\
+             }}\n"
         ))
     }
 }

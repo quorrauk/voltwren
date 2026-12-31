@@ -66,7 +66,7 @@ function Starters() {
         <label>My board <select value={board} onChange={(e) => setPicked(e.currentTarget.value as Board)}>{BOARD_LIST.map((b) => <option key={b} value={b}>{boardName(b)}</option>)}</select></label>
         <button onClick={async () => {
           const got = await attempt('The parts were not opened', core.importParts);
-          if (got) { setOwn(got); say(`${got.length} parts opened. ${got.filter((p) => starterFor(p.name)).length} of them have starter code.`); }
+          if (got) { setOwn(got); say(`${got.length} parts opened. Starter code found for ${got.filter((p) => starterFor(p.name)).length}.`); }
         }}>{own.length ? 'Open a newer Sparkbench parts file…' : 'Use my Sparkbench parts file…'}</button>
       </div>
       <ul class="list picks">

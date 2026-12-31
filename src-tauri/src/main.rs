@@ -52,7 +52,7 @@ fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
                 let sim = esp32sim::Esp32Sim::default();
                 sim.start(paths, &image, move |k, t| { let _ = send.send((k.to_string(), t)); })?;
                 // A program with stops waits for these two pins before it goes on. Others never look at them.
-                let mut level = false;
+                let (mut level, mut stops) = (false, 0);
                 let mut go = |on: bool| {
                     level = on && !level;
                     let _ = sim.send(&[esp32sim::Input::Pin { gpio: 37, level: false }, esp32sim::Input::Pin { gpio: 38, level }]);
@@ -65,6 +65,7 @@ fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
                         Ok((k, t)) if k == "serial" => {
                             if t.contains('\u{2}') {
                                 go(true);
+                                stops += 1;
                             }
                             text.push_str(&t);
                         }
@@ -72,7 +73,8 @@ fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
                         _ => {}
                     }
                 }
-                if text.contains("SELF-TEST OK") { Ok(tools::Built::Ready) } else { Err(format!("The simulator said: {text}")) }
+                let stopped = !project.files.contains_key("voltwren_step.h") || stops > 20;
+                if text.contains("SELF-TEST OK") && stopped { Ok(tools::Built::Ready) } else { Err(format!("After {stops} stops, the simulator said: {text}")) }
             });
         }
         // A board with a stand-in has a second build, for the board itself.

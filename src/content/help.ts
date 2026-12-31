@@ -50,13 +50,24 @@ Each reading gets its own strip, so a small number and a big one are both easy t
 Pause stops the picture, not the program. Drag across the graph to zoom in, and double-click to zoom out.
 Save run keeps the readings in your project. Compare puts two runs on top of each other.
 Save run writes a CSV file, which opens in Excel. You will find it in the project's "runs" folder.`),
+  t('step', 'Run one line at a time', `
+Press Step, or F10 in the editor. Your program stops before each line.
+1. Press Next line, or F10, to run that line and stop at the next one.
+1. Look at the table. It shows what each name holds now, and what it held before.
+1. Press Carry on to run at full speed. Pause here stops it again.
+Use it when a program does something you didn't expect. Say what you think the next line will do, press Next line, and see if you were right.
+It works in the simulator, not on a real board. Lines inside libraries run without stopping.`),
+  t('parts', 'Code from a part you own', `
+Open Parts drawer. Pick your board, then pick a part. Voltwren makes a project with wiring and code that work, and you change it from there.
+To see only the parts you own, press the button that opens your Sparkbench parts file. That is the file you load into My parts in Sparkbench. It stays on this computer.
+Tools, wires and boards have no code of their own. Neither do parts Voltwren doesn't know yet.`),
   t('simulator', 'What the simulator can and can\'t do', `
 The simulator runs your real program, not a copy of it. On the Uno and the original ESP32 it runs the same file that goes on the board. For an Uno R4 it uses an older Uno, and for a XIAO or an ESP32-C3 it uses an original ESP32, built from the same code with the pins matched up.
 It knows these parts: LED, button, dial, light sensor, temperature sensor, distance sensor, buzzer, servo, text display, colour LED strip, OLED screen and motion sensor.
 It can't do these things yet:
 - Wi-Fi and Bluetooth
 - parts that aren't on that list
-- faults such as a loose wire, a wrong resistor or a weak battery
+- faults such as a loose wire or a weak battery
 So a program that works here can still need changes on a real board. Test anything that matters on the real thing.`),
   t('safety', 'Stay safe', `
 Projects that run from USB or small batteries are safe to touch. These rules keep it that way:
@@ -71,6 +82,22 @@ Voltwren can only check the parts you add to the list. It can't see your real wi
 Open the Wiring tab and add your parts. Choose a pin for each one. Voltwren draws the diagram and gives you the connections as a list you can tick off.
 It compares the list with your code, and tells you when the two don't match.
 Each wire has a number as well as a colour. You can turn on line patterns in Settings, so you never need to tell colours apart.`),
+  t('sums', 'The sums behind your wiring', `
+In the Wiring tab, set the size of each LED's resistor. Click the LED in the wiring diagram, or press Show the sums on the bench, to see how the current is worked out.
+1. Take the LED's voltage away from the pin's voltage. The resistor gets what is left. For a red LED on 5 V: 5 - 2 = 3 V.
+1. Divide by the resistor. 3 V ÷ 470 Ω = 0.0064 A, which is about 6 mA.
+1. Compare that with what the LED and the pin can take.
+An ordinary LED takes up to 20 mA. The pins on an Uno R3 and an ESP32 are fine with that. A pin on an Uno R4, or the Freenove Control Board V5 WiFi, gives only 8 mA, so use 470 Ω there.
+LED voltages vary a little, so these are close, not exact.`),
+  t('burnt', 'A part burnt out in the simulator', `
+Too much current went through it. On a real bench, the part would be dead, and sometimes the pin too. In the simulator, it costs nothing.
+1. Read the red box. It says how much current there was, and which resistor to use.
+1. Open the Wiring tab and change the resistor.
+1. Press Run for a new part.
+Voltwren works this out for LEDs and for the pins that feed them. It doesn't check motors, batteries or anything that isn't on your parts list.`),
+  t('sheet', 'Print a build sheet', `
+Open More, then Print a build sheet. You get the parts to collect, each wire to tick off, the diagram, the sums and the code.
+To keep it as a file, pick "Microsoft Print to PDF" as the printer.`),
   t('libraries', 'Libraries', `
 A library is code that someone else wrote and shared. Search for one in the Libraries tab.
 Voltwren keeps the exact version you chose, so your project still works next year.
@@ -82,6 +109,16 @@ In Arduino code: write #include "secrets.h" and use WIFI_PASSWORD.
 In Python: write import secrets and use secrets.WIFI_PASSWORD.
 Voltwren adds them only while it builds or uploads. They aren't in your project folder, your backups or a shared project.
 They are on the board, though. Someone with your board and some skill can read them.`),
+  t('wireless', 'Upload over Wi-Fi', `
+Put new code on a finished prop without opening it. It works with ESP32 boards and Arduino C++.
+1. Open More, then Upload over Wi-Fi.
+1. Add your Wi-Fi's name and password. Windows keeps them, not your project.
+1. Press the button that adds two lines to your code.
+1. Upload once with the cable. The serial monitor shows the board's address.
+1. From then on, press Upload over Wi-Fi.
+Keep the two lines in your code. If you send a program without them, you need the cable again.
+Your computer and the board must be on the same Wi-Fi. Most ESP32 boards use 2.4 GHz only.
+New code restarts the board. Take off anything you wear, and hold anything that moves, before you send it.`),
   t('patent', 'Keep an invention private', `
 In most countries, including the UK, you can't patent something you have already made public. That includes showing it online, selling it, or telling people who haven't agreed to keep it secret.
 - Turn on "This might be an invention" in the project's Log tab. Voltwren then warns you before you share it.
@@ -100,7 +137,8 @@ Voltwren locks each backup before it leaves the app. The online service can't re
 If you lose both the passphrase and the recovery key, nobody can open the backups. That includes us.`),
   t('history', 'Go back to an earlier version', `
 Voltwren keeps a copy of your project each time you run it or upload it. It keeps the last 200.
-Open the History tab and press Go back. Your present version is kept first, so you can undo that too.`),
+Open the History tab and press Go back. Your present version is kept first, so you can undo that too.
+Voltwren ticks the versions that worked: they ran for 5 seconds with no errors, passed a check, or went on a board. If you break something, open More, then Go back to the last version that worked.`),
   t('share', 'Share a project', `
 Share makes one file with your code, wiring and parts. The other person opens it in Voltwren.
 Your invention log, saved readings and history stay with you.
@@ -116,9 +154,13 @@ To make a battery last longer:
 Arduino C++ runs on every board Voltwren knows. It is fast, and most examples you find online use it. It is stricter about symbols such as ; and { }.
 MicroPython runs on the original ESP32 here, not on the Uno, the XIAO or the ESP32-C3. It is shorter and easier to read, and changes start at once because there is nothing to build.
 Both are used in real products. If you can't decide, pick Arduino C++ for an Uno, and MicroPython for an ESP32.`),
+  t('terminal', 'Open a terminal', `
+You never need one. If you like typing commands, open More, then Open terminal here. Windows PowerShell opens in your project's folder.
+Commands there act on your real files, and Voltwren can't check them. Only type commands you understand.`),
   t('keys', 'Keyboard shortcuts', `
 - Ctrl+Enter: run in the simulator
 - Ctrl+Shift+Enter: upload to the board
+- F10: run one line, then stop (in the editor)
 - Escape: stop
 - Ctrl+S: save (Voltwren also saves as you type)
 - F1: explain the word at the cursor

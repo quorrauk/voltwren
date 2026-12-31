@@ -90,7 +90,7 @@ await write('void setup() {\npinMode(13, OUTPUT);   \n      if (true) {\ndelay(1
 await page.keyboard.press('Alt+Shift+F');
 check('the code can be tidied', await until(async () => (await page.evaluate(() => [...window.fake.projects.values()].at(-1).files['main.ino'])) === 'void setup() {\n  pinMode(13, OUTPUT);\n  if (true) {\n    delay(1);\n  }\n}\nvoid loop() {}\n'), await code().innerText());
 await page.evaluate(() => { window.print = () => (window.printed = document.querySelector('.paper')?.textContent); });
-await page.locator('.menu summary').click(); await button('Print…').click();
+await page.locator('.menu summary').click(); await button('Print the code…').click();
 check('the code can be printed', await until(async () => /main\.ino.*pinMode/s.test(await page.evaluate(() => window.printed ?? ''))));
 await home();
 

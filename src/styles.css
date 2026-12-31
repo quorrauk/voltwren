@@ -138,7 +138,8 @@ details { width: 100%; } summary { cursor: pointer; padding: 0.35rem 0; font-wei
 /* One line at a time */
 .steps { display: grid; gap: 0.6rem; background: var(--paper); border-radius: 8px; padding: 0.8rem; } .steps pre { background: var(--here); padding: 0.4rem 0.7rem; border-radius: 6px; white-space: pre-wrap; } .steps .moved td { background: var(--here); font-weight: 700; } .steps code { overflow-wrap: anywhere; }
 .setup { padding-left: 1.4rem; display: grid; gap: 0.7rem; }
-.plugged { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 40; background: var(--card); border: 2px solid var(--go); border-radius: 10px; padding: 1rem; display: grid; gap: 0.6rem; max-width: min(26rem, 92vw); box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
+.plugged { box-sizing: border-box; min-height: 3.5rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25rem 1rem; padding: 0.4rem 0.75rem; background: var(--card); border-bottom: 2px solid var(--go); } .plugged p { margin: 0; }
+.plugged ~ .work { height: calc(100vh - 3.5rem); }
 .picks { grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); } .picks .open { height: 100%; } .picks .open b { flex-basis: 100%; }
 
 /* Graph */
@@ -170,7 +171,7 @@ dialog { border: 1px solid var(--edge); border-radius: 10px; background: var(--c
 .still *, .still *::before { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (max-width: 900px) {
-  .work { height: auto; min-height: 100vh; grid-template: auto auto 24rem auto 18rem / minmax(0, 1fr); grid-template-areas: "bar" "status" "code" "panel" "out"; } .panel { margin-top: 0.75rem; }
+  .work, .plugged ~ .work { height: auto; min-height: 100vh; grid-template: auto auto 24rem auto 18rem / minmax(0, 1fr); grid-template-areas: "bar" "status" "code" "panel" "out"; } .panel { margin-top: 0.75rem; }
   .shell { grid-template-columns: 1fr; } .side { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; } .brand { padding: 0.35rem 0.8rem; }
 }
 

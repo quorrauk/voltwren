@@ -15,6 +15,8 @@ A Windows app for making electronics: write the code, wire it safely, try it in 
 
 The Uno simulator runs the real compiled program (avr8js). The ESP32 simulator runs the real compiled program (QEMU). Python runs in MicroPython itself. Newer boards have a stand-in: an Uno R4 program is built again for an older Uno, and a XIAO or ESP32-C3 program is built again for an original ESP32, with a pin map that the core writes.
 
+**Step** adds a stop before each line of a copy of the program (`src/model/steps.ts`), and the simulator waits at each one. **Sums** for LEDs and pins are in `src/model/sums.ts`. **Starter code** for each part is in `src/content/starters.ts`.
+
 Lessons are in `src/content/`. The tests compile and run every one, and "Check my work" uses the same goals.
 
 ## Work on it

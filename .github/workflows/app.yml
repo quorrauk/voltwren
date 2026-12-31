@@ -82,7 +82,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: { check: [screens, uno, esp32, unor4, xiao, c3, parts, folder-with-space] }
+      matrix: { check: [screens, uno, esp32, unor4, xiao, c3, parts, step, wireless, folder-with-space] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

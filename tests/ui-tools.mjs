@@ -57,7 +57,7 @@ await button('Next line').click();
 check('the next line comes after a click', await until(async () => /Waiting at line 10/.test(await page.locator('.steps').textContent())), await body());
 await button('Next line').click();
 check('a value that changed stands out', await until(async () => /count.*1.*0/.test(await page.locator('.steps .moved').textContent())), await body());
-check('the line is marked in the editor', (await page.evaluate(() => document.querySelector('.editor').shadowRoot.querySelector('.vw-here')?.textContent))?.includes('digitalWrite'));
+check('the line is marked in the editor', await until(async () => (await page.evaluate(() => document.querySelector('.editor').shadowRoot.querySelector('.vw-here')?.textContent))?.includes('digitalWrite')));
 await shot('steps');
 await button('Carry on').click();
 check('it can carry on', await until(async () => /^[\s\S]*3\s/.test(await page.locator('.serial .log').textContent())));
