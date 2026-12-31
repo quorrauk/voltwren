@@ -15,6 +15,10 @@ pub struct Settings {
     pub easy_font: bool,
     pub wire_patterns: bool,
     pub less_motion: bool,
+    /// Back up changed projects without being asked, once backups are set up.
+    pub auto_backup: bool,
+    /// Look for a new version when the app starts.
+    pub auto_update: bool,
     /// Lessons, bugs and badges done.
     pub done: Vec<String>,
     /// Parts the person owns.
@@ -31,6 +35,8 @@ impl Default for Settings {
             easy_font: false,
             wire_patterns: true,
             less_motion: false,
+            auto_backup: true,
+            auto_update: true,
             done: vec![],
             parts: vec![],
             who: String::new(),

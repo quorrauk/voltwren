@@ -169,18 +169,126 @@ pub fn back_up(p: &Paths, slug: &str, folder: &Path) -> Res<PathBuf> {
     Ok(out)
 }
 
+/// The time of the newest change anywhere in a folder, in milliseconds.
+fn changed(dir: &Path) -> u64 {
+    let Ok(all) = fs::read_dir(dir) else { return 0 };
+    all.flatten()
+        .filter(|e| e.file_name() != ".pio")
+        .filter_map(|e| {
+            let m = e.metadata().ok()?;
+            let own = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+            Some(if m.is_dir() { own.max(changed(&e.path())) } else { own })
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// When each project was last backed up, and what its newest change was then.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Done {
+    pub last: Option<String>,
+    folder: PathBuf,
+    projects: std::collections::BTreeMap<String, u64>,
+}
+pub fn done(p: &Paths) -> Done {
+    paths::read(&p.data.join("backups.json"), 1_000_000).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// Backs up every project that changed since its last backup. Gives how many, and the first problem if there was one.
+pub fn back_up_changed(p: &Paths, folder: &Path) -> Res<(usize, Option<String>)> {
+    let mut d = done(p);
+    if d.folder != folder {
+        d = Done { folder: folder.into(), ..Done::default() };
+    }
+    let (mut n, mut bad) = (0, None);
+    for e in fs::read_dir(&p.projects).map_err(|e| e.to_string())?.flatten() {
+        let slug = e.file_name().to_string_lossy().into_owned();
+        // Look at the time first, so a change made during the backup counts for the next one.
+        let at = changed(&e.path());
+        if !e.path().join("voltwren.json").is_file() || p.project(&slug).is_err() || d.projects.get(&slug) == Some(&at) {
+            continue;
+        }
+        match back_up(p, &slug, folder) {
+            Ok(_) => {
+                n += 1;
+                d.projects.insert(slug, at);
+                d.last = Some(crate::now());
+            }
+            Err(e) => bad = bad.or(Some(format!("{slug}: {e}"))),
+        }
+    }
+    if n > 0 {
+        paths::write(&p.data.join("backups.json"), &serde_json::to_vec(&d).map_err(|e| e.to_string())?)?;
+    }
+    Ok((n, bad))
+}
+
+const BAD: &str = "That is not a Voltwren backup, or it is damaged.";
+/// Splits a backup into its lock, everything before the locked part, and the locked part.
+fn split(all: &[u8]) -> Res<(&[u8], &[u8], &[u8])> {
+    let rest = all.strip_prefix(MAGIC).ok_or(BAD)?;
+    let (n, rest) = rest.split_at_checked(4).ok_or(BAD)?;
+    let n = u32::from_le_bytes(n.try_into().map_err(|_| BAD)?) as usize;
+    let (lock, body) = rest.split_at_checked(n).ok_or(BAD)?;
+    Ok((lock, &all[..all.len() - body.len()], body))
+}
+
 /// Opens a backup as a new project. Never writes over one that exists.
 pub fn restore(p: &Paths, file: &Path, typed: &str) -> Res<String> {
     let all = paths::read(file, MAX_BACKUP)?;
-    let bad = "That is not a Voltwren backup, or it is damaged.";
-    let rest = all.strip_prefix(MAGIC).ok_or(bad)?;
-    let (n, rest) = rest.split_at_checked(4).ok_or(bad)?;
-    let n = u32::from_le_bytes(n.try_into().map_err(|_| bad)?) as usize;
-    let (lock, body) = rest.split_at_checked(n).ok_or(bad)?;
-    let key = open_lock(&serde_json::from_slice(lock).map_err(|_| bad)?, typed)?;
-    let head = &all[..all.len() - body.len()];
-    let files = share::unzip(&unseal(&key, body, head).ok_or(bad)?)?;
-    let slug = files.iter().find(|f| f.0 == "slug").map(|f| String::from_utf8_lossy(&f.1).into_owned()).ok_or(bad)?;
+    let key = open_lock(&serde_json::from_slice(split(&all)?.0).map_err(|_| BAD)?, typed)?;
+    unpack(p, &all, &key)
+}
+
+/// Opens the newest backup of every project in a folder, for a new computer. Gives how many, and how many could not be opened.
+pub fn restore_all(p: &Paths, folder: &Path, typed: &str) -> Res<(usize, usize)> {
+    let mut newest = std::collections::BTreeMap::new();
+    for e in fs::read_dir(folder).map_err(|e| e.to_string())?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        // vw-<project>-<time>.vwbackup
+        let Some((tag, time)) = name.strip_prefix("vw-").and_then(|n| n.strip_suffix(".vwbackup")).and_then(|n| n.split_once('-')) else { continue };
+        let best = newest.entry(tag.to_owned()).or_insert_with(|| (time.to_owned(), e.path()));
+        if time > best.0.as_str() {
+            *best = (time.to_owned(), e.path());
+        }
+    }
+    if newest.is_empty() {
+        return Err("There are no Voltwren backups in that folder.".into());
+    }
+    // Working out a key is slow on purpose, and most files share one lock.
+    let mut keys: Vec<(Vec<u8>, Key)> = vec![];
+    let (mut n, mut bad, mut why) = (0, 0, String::new());
+    for (_, file) in newest.values() {
+        let one = (|| {
+            let all = paths::read(file, MAX_BACKUP)?;
+            let lock = split(&all)?.0;
+            let key = match keys.iter().find(|k| k.0 == lock) {
+                Some(k) => k.1,
+                None => {
+                    let k = open_lock(&serde_json::from_slice(lock).map_err(|_| BAD)?, typed)?;
+                    keys.push((lock.to_vec(), k));
+                    k
+                }
+            };
+            unpack(p, &all, &key)
+        })();
+        match one {
+            Ok(_) => n += 1,
+            Err(e) => (bad, why) = (bad + 1, e),
+        }
+    }
+    if n == 0 { Err(why) } else { Ok((n, bad)) }
+}
+
+fn unpack(p: &Paths, all: &[u8], key: &Key) -> Res<String> {
+    let (_, head, body) = split(all)?;
+    let files = share::unzip(&unseal(key, body, head).ok_or(BAD)?)?;
+    let slug = files.iter().find(|f| f.0 == "slug").map(|f| String::from_utf8_lossy(&f.1).into_owned()).ok_or(BAD)?;
+    let safe = |name: &str| name.split('/').all(|s| !s.is_empty() && s != "." && s != ".." && !s.contains(['\\', ':']));
+    if !files.iter().all(|f| safe(&f.0)) {
+        return Err(BAD.into());
+    }
     let base = paths::slug_from(&slug);
     let mut to = base.clone();
     let mut i = 2;
@@ -190,10 +298,6 @@ pub fn restore(p: &Paths, file: &Path, typed: &str) -> Res<String> {
     }
     let dir = p.projects.join(&to);
     for (name, bytes) in files.iter().filter(|f| f.0 != "slug") {
-        let safe = name.split('/').all(|s| !s.is_empty() && s != "." && s != ".." && !s.contains(['\\', ':']));
-        if !safe {
-            return Err(bad.into());
-        }
         paths::write(&dir.join(name), bytes)?;
     }
     Ok(to)
@@ -204,8 +308,12 @@ mod tests {
     use super::*;
     use crate::projects::tests::{sample, sandbox};
 
+    /// This computer has one backup key, so tests that set up backups take turns.
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn full_round_trip() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let (d, p) = sandbox();
         let mut a = sample(&p);
         a.files.insert("main.ino".into(), "// very secret invention".into());
@@ -236,5 +344,30 @@ mod tests {
             fs::write(&f, broken).unwrap();
             assert!(restore(&p, &f, "four random words here").is_err(), "byte {i}");
         }
+    }
+
+    #[test]
+    fn only_changed_projects_and_a_whole_new_computer() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let (d, p) = sandbox();
+        let mut a = sample(&p);
+        set_up(&p, "four random words here").unwrap();
+        let to = d.path().join("cloud");
+        fs::create_dir_all(&to).unwrap();
+        fs::create_dir_all(p.projects.join("not a project")).unwrap();
+        assert_eq!(back_up_changed(&p, &to).unwrap(), (1, None));
+        assert_eq!(back_up_changed(&p, &to).unwrap().0, 0, "nothing changed");
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        a.files.insert("main.ino".into(), "// newer".into());
+        crate::projects::save(&p, &a).unwrap();
+        assert_eq!(back_up_changed(&p, &to).unwrap().0, 1);
+        assert!(done(&p).last.is_some());
+
+        let (_e, q) = sandbox();
+        assert!(restore_all(&q, &to, "wrong passphrase").is_err());
+        fs::write(to.join("vw-broken-20260101000000.vwbackup"), "x").unwrap();
+        assert_eq!(restore_all(&q, &to, "four random words here").unwrap(), (1, 1));
+        assert_eq!(crate::projects::open(&q, &a.slug).unwrap().files["main.ino"], "// newer");
+        assert!(restore_all(&q, &q.data, "x").unwrap_err().contains("no Voltwren backups"));
     }
 }

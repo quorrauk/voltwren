@@ -3,12 +3,14 @@ import { core, type Listed } from '../bridge';
 import { blankFiles, lessonById } from '../content';
 import { BOARD_LIST, BOARDS } from '../model/boards';
 import type { Board, Lang } from '../model/types';
-import { attempt, boardName, create, done, openLesson, page, show } from '../state';
+import { attempt, backupTrouble, boardName, create, done, openLesson, page, show } from '../state';
 import { openShared } from './App';
 
 export function Home() {
   const [all, setAll] = useState<Listed[] | null>(null);
   const [making, setMaking] = useState(false);
+  const [safe, setSafe] = useState(true);
+  useEffect(() => void core.backupState().then((s) => setSafe(s.ready && !!s.folder), () => {}), []);
   const load = () => attempt('Your projects could not be listed', async () => setAll(await core.listProjects()));
   useEffect(() => void load(), []);
   const first = lessonById('learn-blink')!;
@@ -19,6 +21,8 @@ export function Home() {
         <button class="go" onClick={() => setMaking(true)}>New project</button>
         <button onClick={() => void openShared()}>Open a shared project</button>
       </header>
+      {backupTrouble.value ? <p class="bad" role="status">Your projects could not be backed up. {backupTrouble.value}</p>
+        : !safe && !!all?.length && <p class="offer">Your projects are only on this computer. <button onClick={() => (page.value = 'settings')}>Set up backups</button></p>}
       {making && <NewProject close={() => setMaking(false)} />}
       {all?.length === 0 && (
         <section class="hello">

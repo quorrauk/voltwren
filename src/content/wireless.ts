@@ -1,4 +1,5 @@
 import { strip } from '../model/code';
+import { addCalls } from './calls';
 
 /** Added to a project that takes uploads over Wi-Fi. */
 export const WIRELESS_H = `// wireless.h: lets Voltwren send new code to this board over Wi-Fi.
@@ -45,17 +46,6 @@ inline void wirelessUpdates() {}
 export const boardAddress = (slug: string) => slug.replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/, '') || 'voltwren';
 
 /** Puts wireless uploads into a program, or gives null if it has no plain setup() and loop() to put them in. */
-export function addWireless(files: Record<string, string>, name: string): Record<string, string> | null {
-  let code = files['main.ino'] ?? '';
-  if (/\bwirelessUpdates\s*\(/.test(strip(code, 'cpp'))) return { ...files, 'wireless.h': WIRELESS_H };
-  for (const [part, line] of [['loop', '  wirelessUpdates();  // looks for new code sent over Wi-Fi'], ['setup', `  startWireless("${name}");  // the board's name on your Wi-Fi`]] as const) {
-    const m = new RegExp(`\\bvoid\\s+${part}\\s*\\(\\s*(?:void)?\\s*\\)\\s*\\{`).exec(strip(code, 'cpp'));
-    if (!m) return null;
-    const at = m.index + m[0].length;
-    // Anything else on that line moves to the next one.
-    const rest = code.slice(at);
-    code = `${code.slice(0, at)}\n${line}${/^[ \t]*(\n|$)/.test(rest) ? '' : '\n  '}${rest.replace(/^[ \t]+(?=\S)/, '')}`;
-  }
-  return { ...files, 'main.ino': `#include "wireless.h"\n${code}`, 'wireless.h': WIRELESS_H };
-}
+export const addWireless = (files: Record<string, string>, name: string) =>
+  addCalls(files, { header: 'wireless.h', text: WIRELESS_H, setup: `startWireless("${name}");  // the board's name on your Wi-Fi`, loop: 'wirelessUpdates();  // looks for new code sent over Wi-Fi', sign: 'wirelessUpdates' });
 export const isWireless = (files: Record<string, string>) => files['wireless.h'] !== undefined && /\bwirelessUpdates\s*\(/.test(strip(files['main.ino'] ?? '', 'cpp'));

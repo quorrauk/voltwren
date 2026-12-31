@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { core } from '../bridge';
-import { ask, attempt, change, say, settings, show } from '../state';
+import { ask, attempt, backUp, change, lookForUpdate, say, settings, show } from '../state';
 
 export function SettingsPage() {
   const s = settings.value;
@@ -19,7 +19,9 @@ export function SettingsPage() {
       <Backup />
       <section class="card">
         <h2>About</h2>
-        <p>Voltwren {__VERSION__}. No accounts and no tracking. It goes online only to download board tools and libraries, and when you search for a library.</p>
+        <p>Voltwren {__VERSION__}. No accounts and no tracking. It goes online to download board tools and libraries, when you search for a library, and to look for a new version.</p>
+        <label class="tick"><input type="checkbox" checked={s.autoUpdate} onChange={(e) => change({ autoUpdate: e.currentTarget.checked })} /> Look for a new version by itself. It asks before it installs one</label>
+        <button onClick={() => void lookForUpdate(true)}>Look for a new version now</button>
         <p>Voltwren uses open-source software. The licences are in the LICENCES folder where Voltwren is installed. The ESP32 simulator is a separate program under the GPL, with its source details beside it.</p>
       </section>
     </div>
@@ -47,7 +49,7 @@ function Secrets() {
 }
 
 function Backup() {
-  const [state, setState] = useState<{ ready: boolean; folder: string | null }>({ ready: false, folder: null });
+  const [state, setState] = useState<{ ready: boolean; folder: string | null; last: string | null }>({ ready: false, folder: null, last: null });
   const [pass, setPass] = useState('');
   const [again, setAgain] = useState('');
   const [key, setKey] = useState('');
@@ -73,8 +75,10 @@ function Backup() {
         </form>
       ) : (
         <>
-          <p>{state.folder ? <>Backups go to <code>{state.folder}</code>. To make one, open a project and choose More, then Back up now.</> : 'Now pick the folder.'}</p>
-          <button class={state.folder ? '' : 'go'} onClick={async () => { await attempt('The folder was not set', core.backupFolder); void load(); }}>{state.folder ? 'Change the folder' : 'Pick a folder'}</button>
+          <p>{state.folder ? <>Backups go to <code>{state.folder}</code>. {state.last ? `The last one was made on ${new Date(state.last).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.` : 'None have been made yet.'}</> : 'Now pick the folder.'}</p>
+          <button class={state.folder ? '' : 'go'} onClick={async () => { if (await attempt('The folder was not set', core.backupFolder)) await backUp(true); void load(); }}>{state.folder ? 'Change the folder' : 'Pick a folder'}</button>
+          {state.folder && <button onClick={async () => { await backUp(true); void load(); }}>Back up everything now</button>}
+          <label class="tick"><input type="checkbox" checked={settings.value.autoBackup} onChange={(e) => change({ autoBackup: e.currentTarget.checked })} /> Back up by itself, when you leave a project and every half hour</label>
         </>
       )}
       <h3>Open a backup</h3>
@@ -85,8 +89,15 @@ function Backup() {
         if (slug) { await attempt('The project could not be opened', async () => show(await core.openProject(slug))); say('Opened as a new project. Nothing was overwritten.'); }
       }}>
         <label>Passphrase or recovery key<input type="password" autocomplete="off" required value={key} onInput={(e) => setKey(e.currentTarget.value)} /></label>
-        <button>Choose the file…</button>
+        <button>Choose one backup…</button>
+        <button type="button" disabled={!key} onClick={async () => {
+          const r = await attempt('The backups were not opened', () => core.backupRestoreAll(key));
+          if (!r) return;
+          setKey('');
+          say(`${r.opened} ${r.opened === 1 ? 'project' : 'projects'} opened.${r.failed ? ` ${r.failed} could not be opened.` : ''} They are on the Projects page.`);
+        }}>New computer? Open them all…</button>
       </form>
+      <small>Your Wi-Fi passwords and badges aren't in the backups.</small>
     </section>
   );
 }

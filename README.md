@@ -15,7 +15,7 @@ A Windows app for making electronics: write the code, wire it safely, try it in 
 
 The Uno simulator runs the real compiled program (avr8js). The ESP32 simulator runs the real compiled program (QEMU). Python runs in MicroPython itself. Newer boards have a stand-in: an Uno R4 program is built again for an older Uno, and a XIAO or ESP32-C3 program is built again for an original ESP32, with a pin map that the core writes.
 
-**Step** adds a stop before each line of a copy of the program (`src/model/steps.ts`), and the simulator waits at each one. **Sums** for LEDs and pins are in `src/model/sums.ts`. **Starter code** for each part is in `src/content/starters.ts`.
+**Step** adds a stop before each line of a copy of the program (`src/model/steps.ts`), and the simulator waits at each one. **Sums** for LEDs and pins are in `src/model/sums.ts`. The **multimeter** is in `src/model/meter.ts`, the **light show designer** in `src/model/show.ts`, and **two boards talking** in `src/content/talk.ts` and `src/partner.ts`: two simulators run at once, and the screens carry messages between them. **Starter code** for each part is in `src/content/starters.ts`.
 
 Lessons are in `src/content/`. The tests compile and run every one, and "Check my work" uses the same goals.
 
@@ -29,6 +29,6 @@ npm ci
 npx tauri dev
 ```
 
-Tests: `sh tests/libraries.sh` once, then `npm test`, then `npm run test:ui`, `python kit/test_kit.py`, and `cargo test` in `src-tauri`. GitHub runs them all, builds the installer, installs it on a clean Windows machine and uses it. To publish a release, raise the version in `tauri.conf.json`, add notes in `docs/releases`, then run the Voltwren workflow by hand on `main`.
+Tests: `sh tests/libraries.sh` once, then `npm test`, then `npm run test:ui`, `python kit/test_kit.py`, and `cargo test` in `src-tauri`. GitHub runs them all, builds the installer, installs it on a clean Windows machine and uses it. To publish a release, raise the version in `tauri.conf.json`, add notes in `docs/releases`, then run the Voltwren workflow by hand on `main`. Installed copies update themselves only when the repository secret `TAURI_SIGNING_PRIVATE_KEY` is set and the releases are public.
 
 [How it is kept secure](docs/security.md)

@@ -1,8 +1,9 @@
-// Two of the projects that the installed app builds on Windows are made by the app's own code.
+// Some of the projects that the installed app builds on Windows are made by the app's own code.
 // After a change there, write them again with: UPDATE=1 npx vitest run tests/projects.test.ts
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { expect, it } from 'vitest';
+import { TALK_H } from '../src/content/talk';
 import { addWireless } from '../src/content/wireless';
 import { withStops } from '../src/model/steps';
 import type { Board } from '../src/model/types';
@@ -44,6 +45,21 @@ void loop() {
   delay(100);
 }
 `;
+/** Runs on two boards at once. Each says OK when it has heard the other. */
+const TALK = `#include "talk.h"
+int number = 0;
+void setup() {
+  Serial.begin(115200);
+  startTalking("test");
+}
+void loop() {
+  number = number + 1;
+  sendMessage("number " + String(number));
+  String got = nextMessage();
+  if (got.startsWith("number ")) Serial.println("SELF-TEST OK");
+  delay(200);
+}
+`;
 const project = (name: string, board: Board, files: Record<string, string>): Record<string, string> => ({
   'voltwren.json': `${JSON.stringify({ name, board, lang: 'cpp' })}\n`,
   'wiring.json': '{"parts": []}\n',
@@ -52,6 +68,7 @@ const project = (name: string, board: Board, files: Record<string, string>): Rec
 
 it.each([
   ['step', project('Self test step', 'esp32', withStops({ 'main.ino': STEP })!.files)],
+  ['talk', project('Self test talk', 'xiao', { 'main.ino': TALK, 'talk.h': TALK_H })],
   ['wireless', project('Self test wireless', 'xiao', addWireless({ 'main.ino': WIRELESS }, 'self-test')!)],
 ])('keeps the "%s" project up to date', (dir, files) => {
   for (const [name, text] of Object.entries(files)) {

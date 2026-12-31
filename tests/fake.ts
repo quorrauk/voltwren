@@ -7,13 +7,15 @@ export function install() {
   const kept = new Map<string, { k: Kept; p: Project }[]>();
   const runs = new Map<string, Map<string, string>>();
   const logs = new Map<string, Log>();
-  let settings = { theme: 'light', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, done: [], parts: [], who: '' } as Awaited<ReturnType<Bridge['getSettings']>>;
+  let settings = { theme: 'light', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, autoBackup: true, autoUpdate: true, done: [], parts: [], who: '' } as Awaited<ReturnType<Bridge['getSettings']>>;
   let secrets: string[] = [], ready = false, folder: string | null = null, n = 0;
   const calls: string[] = [];
   const copy = <T>(x: T): T => structuredClone(x);
   // A test sets these to steer the pretend core.
-  const steer = { hex: {} as Record<string, string>, build: null as unknown, board: null as unknown, upload: null as unknown, opened: null as unknown, plugged: null as unknown, parts: null as unknown, stepped: null as unknown, missing: [] as string[] };
-  Object.assign(window, { fake: { projects, calls, steer, kept, runs, get settings() { return settings; } } });
+  const steer = { hex: {} as Record<string, string>, build: null as unknown, board: null as unknown, upload: null as unknown, opened: null as unknown, plugged: null as unknown, parts: null as unknown, stepped: null as unknown, missing: [] as string[], newer: null as unknown };
+  // The simulated ESP32s. A test plays the board: it says things, and sees what goes in.
+  const sims: { slug: string; on: (kind: 'serial' | 'event' | 'end', text: string) => void }[] = [], sent: string[][] = [[], []];
+  Object.assign(window, { fake: { sims, sent, projects, calls, steer, kept, runs, get settings() { return settings; } } });
   const b: Partial<Bridge> = {
     getSettings: async () => copy(settings),
     saveSettings: async (s) => void (settings = copy(s)),
@@ -39,8 +41,8 @@ export function install() {
     runList: async (s) => [...(runs.get(s)?.keys() ?? [])],
     runRead: async (s, name) => runs.get(s)!.get(name)!,
     secretNames: async () => secrets, secretSet: async (x) => void (secrets = [...new Set([...secrets, x])]), secretDelete: async (x) => void (secrets = secrets.filter((y) => y !== x)),
-    backupState: async () => ({ ready, folder }), backupSetUp: async () => ((ready = true), 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789'), backupFolder: async () => ((folder = 'C:\\OneDrive\\Backups'), true),
-    backupNow: async () => 'vw-1.vwbackup', backupRestore: async () => null,
+    backupState: async () => ({ ready, folder, last: null }), backupSetUp: async () => ((ready = true), 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789'), backupFolder: async () => ((folder = 'C:\\OneDrive\\Backups'), true),
+    backupNow: async () => 'vw-1.vwbackup', backupRestore: async () => null, updateCheck: async () => steer.newer as never, updateInstall: async () => void calls.push('update'), backupChanged: async () => (calls.push('backup'), { made: 1, problem: null }), backupRestoreAll: async () => ({ opened: 2, failed: 0 }),
     openedFile: async () => { const p = steer.opened; steer.opened = null; if (!p) return null; const made = { slug: `p${++n}`, ...copy(p) } as Project; projects.set(made.slug, made); return copy(made); },
     onOpened: async (f) => (Object.assign(window, { fileOpened: f }), () => {}),
     build: async (slug, _standIn, on, stepped) => {
@@ -57,7 +59,10 @@ export function install() {
     importParts: async () => steer.parts as never, ownParts: async () => [],
     approveScripts: async () => void calls.push('approve'),
     upload: async (_s, port, install) => (calls.push(`upload ${port} ${install}`), (typeof steer.upload === 'function' ? steer.upload(install) : { kind: 'done' })),
-    cancelJob: async () => {}, simStart: async () => {}, simSend: async () => {}, simStop: async () => {},
+    cancelJob: async () => {}, 
+    simStart: async (second, slug, on) => { sims[+second] = { slug, on }; },
+    simSend: async (second, inputs) => void sent[+second]!.push(...inputs.map((x) => JSON.stringify(x))),
+    simStop: async (second) => void delete sims[+second],
     librarySearch: async (w) => [{ name: 'Servo', owner: 'arduino-libraries', version: '1.2.2', description: `Found for ${w}` }],
     libraryLicences: async () => [{ lib: 'Servo', licence: 'LGPL-2.1', share: false }, { lib: 'Risky', licence: 'GPL-3.0', share: true }],
     listPorts: async () => steer.plugged ? steer.plugged as never : (steer.board ? [{ name: 'COM3', label: 'Arduino Uno', likely: 'uno' }] : []),

@@ -11,7 +11,9 @@
 | A harmful pin map for the simulator | The core accepts only numbers from two fixed lists, each used once, before it writes them into code. |
 | Someone else on the Wi-Fi changes a board's code | Each computer makes its own random password for wireless uploads. Windows Credential Manager holds it. The core gives it to the sender through the environment, never in a command. Uploads go only to private home network addresses. |
 | A harmful parts file | You pick the file. Only names and describing words come in, cut short and limited in number, and the screens show them as text. |
-| Lost or read backups | XChaCha20-Poly1305, with the key wrapped by your passphrase (Argon2id) and by your paper recovery key. |
+| A fake update | The core asks one fixed address on GitHub and installs only a file signed with the maker's private key. The screens can't choose the address or the file. Nothing installs until you press the button. |
+| Harmful text in the notes of an update | The screens show it as plain text. |
+| Lost or read backups | XChaCha20-Poly1305, with the key wrapped by your passphrase (Argon2id) and by your paper recovery key. Automatic backups are made the same way, in the folder you picked. |
 | Leaked passwords | Windows Credential Manager holds them. They reach the build only when your code names them. Sharing warns about anything that looks like a password. |
 | A swapped download while we build the app | Every package, download and the simulator has a checked fingerprint. |
 | Known holes in what we use | A check on every change and each Monday. |
@@ -26,5 +28,6 @@
 - A compiled program holds the passwords it uses. Anyone with your board, or with access to your Windows account, can read them out.
 - A library's own code runs on your board. Voltwren checks what it does to your computer, not what it does there.
 - Wireless uploads aren't encrypted. The password stops other people sending code, but someone already on your Wi-Fi could read the program as it goes, along with any passwords in it. Use the cable if that matters.
-- The installer isn't signed yet, so Windows warns about an unknown publisher.
+- Messages between two ESP32 boards (`talk.h`) aren't encrypted or signed. Anyone nearby with an ESP32 could read them or send fake ones. Boards cut long messages short and drop ones from other groups.
+- The installer has no Windows certificate yet, so Windows warns about an unknown publisher.
 - The invention log shows if someone changed an entry later. The dates come from your computer's clock, so they aren't proof from an outside witness.

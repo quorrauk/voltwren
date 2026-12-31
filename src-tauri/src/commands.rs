@@ -15,7 +15,8 @@ use tauri_plugin_dialog::DialogExt;
 
 pub struct Core {
     pub tools: Tools,
-    pub sim: Esp32Sim,
+    /// The second one is for the other board, when two boards talk.
+    pub sims: [Esp32Sim; 2],
     pub monitor: ports::Monitor,
     /// Set while a build, upload or check runs, so two never share the board.
     pub job: Mutex<Option<Cancel>>,
@@ -256,9 +257,17 @@ fn secrets_for(paths: &Paths, project: &Project) -> Res<Vec<(String, String)>> {
 
 // ---- backup
 
+async fn pick_folder(app: &AppHandle, title: &str) -> Option<PathBuf> {
+    let (send, got) = std::sync::mpsc::channel();
+    app.dialog().file().set_title(title).pick_folder(move |f| {
+        let _ = send.send(f);
+    });
+    tauri::async_runtime::spawn_blocking(move || got.recv().ok().flatten()).await.ok().flatten()?.into_path().ok()
+}
+
 #[tauri::command]
 pub fn backup_state(core: C) -> Value {
-    json!({ "ready": backup::is_set_up(core.paths()), "folder": settings::private(core.paths()).backup_folder })
+    json!({ "ready": backup::is_set_up(core.paths()), "folder": settings::private(core.paths()).backup_folder, "last": backup::done(core.paths()).last })
 }
 #[tauri::command(async)]
 pub fn backup_set_up(core: C, passphrase: String) -> Res<String> {
@@ -266,30 +275,68 @@ pub fn backup_set_up(core: C, passphrase: String) -> Res<String> {
 }
 #[tauri::command]
 pub async fn backup_folder(app: AppHandle, core: C<'_>) -> Res<bool> {
-    let (send, got) = std::sync::mpsc::channel();
-    app.dialog().file().set_title("Pick a folder that OneDrive, Google Drive or Dropbox already copies online").pick_folder(move |f| {
-        let _ = send.send(f);
-    });
-    let f = tauri::async_runtime::spawn_blocking(move || got.recv().ok().flatten()).await.ok().flatten();
-    let Some(f) = f.and_then(|f| f.into_path().ok()) else { return Ok(false) };
+    let Some(f) = pick_folder(&app, "Pick a folder that OneDrive, Google Drive or Dropbox already copies online").await else { return Ok(false) };
     let mut s = settings::private(core.paths());
     s.backup_folder = Some(f);
     settings::set_private(core.paths(), &s).map(|_| true)
 }
+fn cloud(core: &C) -> Res<PathBuf> {
+    let folder = settings::private(core.paths()).backup_folder.ok_or("Pick a backup folder first.")?;
+    folder.is_dir().then_some(folder).ok_or_else(|| "The backup folder is not there any more. Pick it again in Settings.".into())
+}
 #[tauri::command(async)]
 pub fn backup_now(core: C, slug: String) -> Res<String> {
-    let folder = settings::private(core.paths()).backup_folder.ok_or("Pick a backup folder first.")?;
-    if !folder.is_dir() {
-        return Err("The backup folder is not there any more. Pick it again.".into());
-    }
-    let f = backup::back_up(core.paths(), &slug, &folder)?;
+    let f = backup::back_up(core.paths(), &slug, &cloud(&core)?)?;
     Ok(f.file_name().unwrap_or_default().to_string_lossy().into_owned())
+}
+/// Backs up every project that changed. One at a time, because two could fight over the same file.
+#[tauri::command(async)]
+pub fn backup_changed(core: C) -> Res<Value> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let Ok(_one) = ONE.try_lock() else { return Ok(json!({ "made": 0, "problem": null })) };
+    let (made, problem) = backup::back_up_changed(core.paths(), &cloud(&core)?)?;
+    Ok(json!({ "made": made, "problem": problem }))
+}
+#[tauri::command]
+pub async fn backup_restore_all(app: AppHandle, core: C<'_>, key: String) -> Res<Option<Value>> {
+    let Some(f) = pick_folder(&app, "Pick the folder with your backups in it").await else { return Ok(None) };
+    let p = core.paths().clone();
+    let (opened, failed) = tauri::async_runtime::spawn_blocking(move || backup::restore_all(&p, &f, &key)).await.map_err(|e| e.to_string())??;
+    Ok(Some(json!({ "opened": opened, "failed": failed })))
 }
 #[tauri::command]
 pub async fn backup_restore(app: AppHandle, core: C<'_>, key: String) -> Res<Option<String>> {
     let Some(f) = pick_file(&app, "Open a backup", "Voltwren backup", &["vwbackup"]).await else { return Ok(None) };
     let p = core.paths().clone();
     tauri::async_runtime::spawn_blocking(move || backup::restore(&p, &f, &key)).await.map_err(|e| e.to_string())?.map(Some)
+}
+
+// ---- new versions of Voltwren
+
+/// The new version that was found, until the person installs it.
+#[derive(Default)]
+pub struct Newer(Mutex<Option<tauri_plugin_updater::Update>>);
+
+/// Looks for a newer version. The address and the key that must have signed it are fixed in tauri.conf.json.
+#[tauri::command]
+pub async fn update_check(app: AppHandle, newer: State<'_, Newer>) -> Res<Option<Value>> {
+    use tauri_plugin_updater::UpdaterExt;
+    let found = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| format!("Voltwren could not look for a new version. {e}"))?;
+    let say = found.as_ref().map(|u| json!({ "version": u.version, "notes": u.body }));
+    *newer.0.lock().unwrap() = found;
+    Ok(say)
+}
+/// Downloads the version that was found, checks its signature, and starts its installer. Windows then closes this one.
+#[tauri::command]
+pub async fn update_install(app: AppHandle, core: C<'_>, newer: State<'_, Newer>) -> Res<()> {
+    if core.job.lock().unwrap().is_some() {
+        return Err("Voltwren is still building or uploading. Try again when it has finished.".into());
+    }
+    let found = newer.0.lock().unwrap().clone().ok_or("There is no new version to install.")?;
+    let file = found.download(|_, _| {}, || {}).await.map_err(|e| format!("The new version could not be downloaded, so nothing has changed. {e}"))?;
+    core.sims.iter().for_each(Esp32Sim::stop);
+    found.install(file).map_err(|e| format!("The new version could not be installed. {e}"))?;
+    app.restart();
 }
 
 // ---- build, upload, simulate
@@ -447,23 +494,23 @@ pub fn cancel_job(core: C) {
 }
 
 #[tauri::command(async)]
-pub fn sim_start(core: C, slug: String, events: Channel<Value>) -> Res<()> {
+pub fn sim_start(core: C, second: bool, slug: String, events: Channel<Value>) -> Res<()> {
     let image = {
         let busy = Busy::start(&core)?;
         let board = projects::open(core.paths(), &slug)?.meta.board;
         core.tools.esp32_image(&slug, board, &busy.1)?
     };
-    core.sim.start(core.paths(), &image, move |kind, text| {
+    core.sims[second as usize].start(core.paths(), &image, move |kind, text| {
         let _ = events.send(json!([kind, text]));
     })
 }
 #[tauri::command]
-pub fn sim_send(core: C, inputs: Vec<Input>) -> Res<()> {
-    core.sim.send(&inputs)
+pub fn sim_send(core: C, second: bool, inputs: Vec<Input>) -> Res<()> {
+    core.sims[second as usize].send(&inputs)
 }
 #[tauri::command]
-pub fn sim_stop(core: C) {
-    core.sim.stop();
+pub fn sim_stop(core: C, second: bool) {
+    core.sims[second as usize].stop();
 }
 
 // ---- libraries

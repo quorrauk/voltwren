@@ -18,11 +18,11 @@ import { DARK, type Pins, type Shown } from './sim/types';
 import { partDoing, standInPins, startValue, toInputs, type Bench } from './sim/world';
 
 export type Page = 'home' | 'learn' | 'bugs' | 'samples' | 'parts' | 'badges' | 'help' | 'settings' | 'project';
-export type Tab = 'lesson' | 'bench' | 'wiring' | 'wireless' | 'libraries' | 'history' | 'log' | 'help';
+export type Tab = 'lesson' | 'bench' | 'wiring' | 'lights' | 'talk' | 'wireless' | 'libraries' | 'history' | 'log' | 'help';
 
 export const page = signal<Page>('home');
 export const tab = signal<Tab>('bench');
-export const settings = signal<Settings>({ theme: 'auto', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, done: [], parts: [], who: '' });
+export const settings = signal<Settings>({ theme: 'auto', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, autoBackup: true, autoUpdate: true, done: [], parts: [], who: '' });
 export const project = signal<Project | null>(null);
 export const file = signal('');
 export const unsaved = signal(false);
@@ -169,6 +169,7 @@ export async function leave() {
   await closeLine();
   project.value = null;
   page.value = 'home';
+  void backUp();
 }
 export const create = (meta: Meta, wiring: Wiring, files: Record<string, string>) =>
   attempt('The project was not made', async () => show(await core.createProject(meta, wiring, files)));
@@ -182,9 +183,54 @@ export async function openLesson(l: Lesson) {
   return create(p.meta, p.wiring, p.files);
 }
 
+// ---- backups
+
+/** Why the last automatic backup failed. Shown on the Projects page until one works. */
+export const backupTrouble = signal<string | null>(null);
+/** Backs up every project that changed. `asked` is true when the person pressed a button for it. */
+export async function backUp(asked = false) {
+  if (!asked && !settings.value.autoBackup) return;
+  try {
+    const s = await core.backupState();
+    if (!s.ready || !s.folder) return;
+    const r = await core.backupChanged();
+    backupTrouble.value = r.problem;
+    if (asked) say(r.problem ?? (r.made ? `${r.made} ${r.made === 1 ? 'project' : 'projects'} backed up.` : 'Everything is backed up already.'));
+  } catch (e) {
+    backupTrouble.value = sentence(e);
+    if (asked) say(backupTrouble.value);
+  }
+}
+
+// ---- new versions
+
+/** A newer Voltwren that is ready to install. */
+export const newer = signal<{ version: string; notes: string | null } | null>(null);
+/** `asked` is true when the person pressed a button for it. Without that, being offline is not worth a message. */
+export async function lookForUpdate(asked = false) {
+  if (!asked && !settings.value.autoUpdate) return;
+  try {
+    newer.value = await core.updateCheck();
+    if (asked) say(newer.value ? `Voltwren ${newer.value.version} is ready. Press Update now at the top of the page.` : 'You have the newest version.');
+  } catch (e) {
+    if (asked) say(sentence(e));
+  }
+}
+export async function installUpdate() {
+  if (running.value !== 'no') return void say('Press Stop first, or wait for it to finish.');
+  if (!(await save())) return;
+  await closeLine();
+  say('Downloading the new version. Voltwren closes and opens again by itself.');
+  await attempt('Voltwren was not updated', core.updateInstall);
+}
+
 // ---- running
 
 let engine: Engine | null = null;
+/** While two boards talk: takes the messages out of what this board prints. */
+export const link: { filter: ((text: string) => string) | null } = { filter: null };
+/** Sends text into this board's serial line just as it is. */
+export const pushIn = (text: string) => engine?.type(text);
 let worked = 0;
 let began = 0;
 let half = '';
@@ -245,7 +291,7 @@ async function approve(scripts: Script[]): Promise<boolean> {
 }
 
 /** Saves and builds. Gives the program for an Uno, "ready" for an ESP32, or null if it didn't work. */
-async function build(p: Project, standIn: Record<number, number> | null = null, stepped: Stepped | null = null): Promise<{ hex: string } | 'ready' | null> {
+export async function build(p: Project, standIn: Record<number, number> | null = null, stepped: Stepped | null = null): Promise<{ hex: string } | 'ready' | null> {
   messages.value = [];
   const line = (l: string) => {
     messages.value = [...messages.value.slice(-800), l];
@@ -330,7 +376,7 @@ export async function run(steps = false) {
         stepping.value = { ...s, at, before: s.at, waiting: true };
         if (p.files[at.file] !== undefined) file.value = at.file;
       },
-      text: heard,
+      text: (t, ms) => heard(link.filter ? link.filter(t) : t, ms),
       ended: (error) => {
         engine = null;
         stepping.value = null;
@@ -616,6 +662,10 @@ export async function startApp() {
   });
   addEventListener('beforeunload', () => void save());
   if (core.window() === 'main') {
+    void lookForUpdate();
+    setInterval(() => void lookForUpdate(), 6 * 3600_000);
+    void backUp();
+    setInterval(() => void save().then(() => backUp()), 30 * 60_000);
     void findPorts();
     setInterval(() => running.value === 'no' && !document.hidden && void findPorts(), 4000);
     await core.onOpened(() => void openedFile());
