@@ -60,7 +60,7 @@ caption { text-align: left; color: var(--quiet); }
 .side { background: var(--card); border-right: 1px solid var(--line); padding: 1.25rem 0.75rem; display: flex; flex-direction: column; gap: 2px; }
 .side button { border-color: transparent; text-align: left; background: none; }
 .side [aria-current] { background: var(--pick); font-weight: 700; }
-.side .back { margin-top: 1rem; border-color: var(--edge); }
+.side .colours { margin-top: 1rem; border-color: var(--edge); } .side .back { margin-top: 1rem; border-color: var(--edge); }
 .brand { font-weight: 700; font-size: 1.25rem; padding: 0 0.8rem 1rem; }
 .page { max-width: 60rem; grid-template-columns: minmax(0, 1fr); padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; display: grid; gap: 1.25rem; justify-items: start; }
 .page > * { width: 100%; min-width: 0; } .card > *, .card form > * { min-width: 0; max-width: 100%; } .card label input, .card label select { flex: 0 1 auto; } .page section { display: grid; gap: 0.75rem; }
@@ -88,7 +88,7 @@ details { width: 100%; } summary { cursor: pointer; padding: 0.35rem 0; font-wei
 .bar { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0; }
 .title { flex: 1; min-width: 10rem; padding: 0 0.5rem; } .title h1 { font-size: 1.15rem; overflow-wrap: anywhere; }
 .bar .go { min-width: 6.5rem; }
-.port select { max-width: 13rem; }
+.port select { max-width: 13rem; } .offer { flex-basis: 100%; max-width: none; background: var(--pick); border-radius: 6px; padding: 0.4rem 0.75rem; }
 .status { grid-area: status; max-width: none; padding: 0 0.25rem 0.5rem; min-height: 2rem; } .status.bad { font-weight: 700; }
 .menu { width: auto; position: relative; } .menu summary { font-weight: 400; border: 1px solid var(--edge); border-radius: 6px; padding: 0.3rem 0.8rem; background: var(--card); min-height: 2.25rem; }
 .menu > div { position: absolute; right: 0; z-index: 20; margin-top: 4px; background: var(--card); border: 1px solid var(--edge); border-radius: 8px; padding: 4px; display: grid; width: max-content; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); } .menu div button { border-color: transparent; text-align: left; }
@@ -116,7 +116,8 @@ details { width: 100%; } summary { cursor: pointer; padding: 0.35rem 0; font-wei
 /* Bench */
 .bench { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: 0.6rem; }
 .part-card { border: 1px solid var(--line); border-radius: 8px; padding: 0.7rem; display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); gap: 0.75rem; align-items: center; } .part-card > div { display: grid; gap: 0.2rem; } .part-card > div > span { color: var(--quiet); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-.part-card svg { width: 4.2rem; overflow: visible; } .part-card:has(.lcd) { grid-template-columns: 1fr; }
+.part-card svg { width: 4.2rem; overflow: visible; } .part-card:has(.lcd, .oled, .strip-lights) { grid-template-columns: minmax(0, 1fr); }
+.part-card .oled { width: min(100%, 20rem); image-rendering: pixelated; background: #05080a; border: 6px solid #1d2326; border-radius: 4px; aspect-ratio: 2; box-sizing: border-box; } .part-card .strip-lights { max-width: 100%; border-radius: 4px; }
 .part-card .slide { justify-content: space-between; gap: 0; } .part-card .slide input { flex-basis: 100%; order: 3; } .part-card .slide output { text-align: right; }
 .leg { stroke: #8b979c; stroke-width: 3; fill: none; } .chip { fill: #2b3438; stroke: #5c696f; } .metal { fill: #b9c3c6; stroke: #7d898e; stroke-width: 1.5; } .cap { fill: #d6dcde; stroke: #7d898e; stroke-width: 1.5; } .hand { stroke: #b3260f; stroke-width: 4; stroke-linecap: round; transform-origin: 32px 32px; }
 .pcb { fill: #0a6f78; } .pcb.esp32 { fill: #22292d; } .own-led { fill: color-mix(in srgb, #7dff7a calc(var(--on) * 100%), #3d4a44); }

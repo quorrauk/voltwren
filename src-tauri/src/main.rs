@@ -43,9 +43,10 @@ fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
         let bytes = std::fs::read(e.path()).map_err(|e| e.to_string())?;
         let project = share::import(paths, &bytes)?;
         let cancel = tools::Cancel::default();
-        let mut result = tools.build(&project, &[("WIFI_PASSWORD".into(), "a\"b\\c".into())], &[], None, &cancel, |_| {});
+        let mut result = tools.build(&project, &[("WIFI_PASSWORD".into(), "a\"b\\c".into())], &[], tools::Goal::Simulate(None), &cancel, |_| {});
+        let board = project.meta.board;
         if matches!(result, Ok(tools::Built::Ready)) {
-            result = tools.esp32_image(&project.slug, &cancel).and_then(|image| {
+            result = tools.esp32_image(&project.slug, board, &cancel).and_then(|image| {
                 let (send, got) = std::sync::mpsc::channel();
                 let sim = esp32sim::Esp32Sim::default();
                 sim.start(paths, &image, move |k, t| { let _ = send.send((k.to_string(), t)); })?;
@@ -61,6 +62,10 @@ fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
                 if text.contains("SELF-TEST OK") { Ok(tools::Built::Ready) } else { Err(format!("The simulator said: {text}")) }
             });
         }
+        // A board with a stand-in has a second build, for the board itself.
+        if board.sim_env() != board.board_env() && matches!(result, Ok(tools::Built::Hex { .. } | tools::Built::Ready)) {
+            result = tools.build(&project, &[("WIFI_PASSWORD".into(), "a\"b\\c".into())], &[], tools::Goal::Check, &cancel, |_| {});
+        }
         let ok = matches!(result, Ok(tools::Built::Hex { .. } | tools::Built::Ready));
         good &= ok;
         let detail = if ok { String::new() } else { format!("{result:?}").replace("\\n", "\n") };
@@ -71,7 +76,20 @@ fn self_test(paths: &paths::Paths, folder: &str, report: &str) -> Res<()> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Opening a project file while Voltwren is running hands the file to the window that is already there.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+        if let (Some(f), Some(o)) = (file_in(&args), app.try_state::<Opened>()) {
+            *o.0.lock().unwrap() = Some(f);
+            let _ = tauri::Emitter::emit(app, "opened", ());
+        }
+    }));
+    builder
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let docs = app.path().document_dir().or_else(|_| app.path().home_dir())?;
@@ -87,6 +105,7 @@ fn main() {
                     std::process::exit(self_test(&paths, folder, report).is_err() as i32);
                 }
             }
+            app.manage(Opened(Mutex::new(file_in(&args))));
             app.manage(Core {
                 tools: tools::Tools { paths },
                 sim: Default::default(),
@@ -97,7 +116,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_settings, save_settings, list_projects, create_project, open_project, save_project, delete_project,
-            import_sketch, import_shared, share_warnings, export_shared, history_list, history_keep, history_restore,
+            import_sketch, import_shared, opened_file, share_warnings, export_shared, history_list, history_keep, history_restore,
             log_read, log_add, log_photo, log_export, run_save, run_list, run_read, secret_names, secret_set,
             secret_delete, backup_state, backup_set_up, backup_folder, backup_now, backup_restore, build,
             approve_scripts, upload, cancel_job, sim_start, sim_send, sim_stop, library_search, library_licences,

@@ -1,6 +1,6 @@
-import { BOARDS, pinInfo, UNO_PWM, wifiClash } from './boards';
+import { BOARDS, pinInfo, wifiClash } from './boards';
 import { findPins, strip } from './code';
-import { kindOf, partVolts, powerPin } from './parts';
+import { drawOf, kindOf, lightsOn, partVolts, powerPin } from './parts';
 import type { Part, Project } from './types';
 
 export interface Warning {
@@ -42,10 +42,11 @@ export function check(p: Pick<Project, 'files' | 'wiring' | 'meta'>): Warning[] 
       if (sends && k.power !== 'none' && volts > info.volts + 0.4) {
         const how = part.kind === 'distance' || part.kind === 'display'
           ? 'Use a 3.3 V version, or put two resistors between them.'
+          : part.kind === 'oled' || part.kind === 'motion' ? 'Join its VCC to 3V3 instead, and set it to 3.3 V here.'
           : 'Lower the voltage before it reaches the pin.';
         add('danger', `Stop before you plug this in. ${part.name} sends ${volts} V into pin ${id}, and the ${info.name} can only take ${info.volts} V. It could kill the board. ${how}`, part);
       }
-      if (t.needs === 'analog' && !pin.analog) add('fix', `${part.name}: pin ${id} can't read a changing value. Use ${board === 'uno' ? 'A0 to A5' : 'one of 32 to 39'}.`, part);
+      if (t.needs === 'analog' && !pin.analog) add('fix', `${part.name}: pin ${id} can't read a changing value. Use ${board === 'esp32' ? 'one of 32 to 39' : `one of ${info.pins.filter((q) => q.analog).map((q) => q.id).join(', ')}`}.`, part);
       if (t.needs === 'out' && !pin.output) add('fix', `${part.name}: pin ${id} can only listen, so it can't control anything. Pick another pin.`, part);
       if (part.kind === 'button' && !pin.output && board === 'esp32') add('care', `${part.name}: pin ${id} has no pull-up inside the ESP32. Add a 10 kΩ resistor to 3V3, or use another pin.`, part);
       if (t.needs === 'i2c' && lang === 'cpp' && id !== info.i2c[t.key as 'sda' | 'scl']) add('fix', `${part.name}: ${t.label} belongs on pin ${info.i2c[t.key as 'sda' | 'scl']}.`, part);
@@ -54,17 +55,25 @@ export function check(p: Pick<Project, 'files' | 'wiring' | 'meta'>): Warning[] 
     }
     if (part.kind === 'led' && part.options?.resistor === 'no') add('danger', `${part.name} has no resistor. Without one it can burn out and harm the pin. Put a 220 Ω resistor in line with it.`, part);
     if (part.kind === 'servo') add('care', `${part.name}: one small servo is fine from the 5V pin. Two or more need their own 5 V supply, with its GND joined to the board's GND.`, part);
+    if (part.kind === 'strip') {
+      const most = lightsOn(part) * 60;
+      const own = `Give them their own 5 V supply, with its GND joined to the board's GND`;
+      if (most > 1500) add('danger', `${part.name}: ${lightsOn(part)} lights can pull ${(most / 1000).toFixed(1)} A at full white. That could burn the board's 5V pin. ${own}.`, part);
+      else if (most > 500) add('care', `${part.name}: ${lightsOn(part)} lights can pull ${(most / 1000).toFixed(1)} A at full white, and a USB socket gives about 0.5 A. Keep them dim in your code. For full brightness: ${own[0]!.toLowerCase()}${own.slice(1)}.`, part);
+      if (info.volts < 5) add('care', `${part.name}: the strip runs on 5 V but the ${info.name} signals at 3.3 V. That usually works with a short wire. If the colours flicker, add a 74AHCT125 chip between them.`, part);
+    }
     if (volts === 12) add('danger', `${part.name} runs from 12 V. Never join that supply to the board's 5V, 3V3 or signal pins. Only the GNDs join.`, part);
   }
   if (p.wiring.parts.filter((x) => x.kind === 'servo').length > 1) add('danger', 'Two or more servos can pull more current than the board can give. Power them from their own 5 V supply.');
 
   // The code against the pin list.
   const wired = new Set(p.wiring.parts.flatMap((x) => Object.values(x.pins)));
-  const inbuilt = board === 'uno' ? '13' : '2';
+  const inbuilt = info.pins.find((q) => q.n === info.led.n)?.id;
   const seen = new Set<string>();
   for (const u of used) {
-    if (seen.has(u.pin)) continue;
+    if (seen.has(u.pin) || u.how === 'maybe') continue;
     seen.add(u.pin);
+    if (board === 'xiao' && u.bare) add('care', `Line ${u.line} says ${u.bare}. On a XIAO that number is the pad marked ${u.pin}${info.pins.some((q) => q.id === `D${u.bare}`) ? `, not D${u.bare}` : ''}. Write ${u.pin} in the code so it is clear.`);
     if (!wired.has(u.pin) && u.pin !== inbuilt) add('fix', `Your code uses pin ${u.pin} (line ${u.line}), but nothing is wired to it.`);
   }
   const uses = new Set(used.map((u) => u.pin));
@@ -79,14 +88,14 @@ export function check(p: Pick<Project, 'files' | 'wiring' | 'meta'>): Warning[] 
       if (mine.some((u) => u.how === 'in') && !mine.some((u) => u.how === 'pullup')) add('fix', `${part.name}: set pin ${part.pins.signal} to INPUT_PULLUP. With plain INPUT it gives random values when nobody presses it.`, part);
     }
   }
-  if (board === 'uno') {
+  if (info.pwm) {
     for (const u of used) {
-      if (u.how === 'pwm' && !UNO_PWM.includes(u.pin)) add('fix', `Pin ${u.pin} can't fade with analogWrite (line ${u.line}). Use ${UNO_PWM.join(', ')}.`);
+      if (u.how === 'pwm' && !info.pwm.includes(u.pin)) add('fix', `Pin ${u.pin} can't fade with analogWrite (line ${u.line}). Use ${info.pwm.join(', ')}.`);
     }
   } else {
     for (const u of used) {
       if ((u.how === 'out' || u.how === 'pwm') && pinInfo(board, u.pin)?.output === false) add('fix', `Pin ${u.pin} can only listen (line ${u.line}). It can't be an output.`);
-      if (/^([6-9]|1[01])$/.test(u.pin)) add('danger', `Pin ${u.pin} runs the ESP32's own memory (line ${u.line}). Using it crashes the board.`);
+      if (board === 'esp32' && u.how !== 'maybe' && /^([6-9]|1[01])$/.test(u.pin)) add('danger', `Pin ${u.pin} runs the ESP32's own memory (line ${u.line}). Using it crashes the board.`);
     }
   }
   const rank = { danger: 0, fix: 1, care: 2 };
@@ -102,7 +111,7 @@ export function shoppingList(p: Pick<Project, 'wiring' | 'meta'>): ShopLine[] {
     l.count += count;
     lines.set(name, l);
   };
-  add(BOARDS[p.meta.board].name, p.meta.board === 'uno' ? 20 : 7);
+  add(BOARDS[p.meta.board].name, BOARDS[p.meta.board].cost);
   add('USB cable that carries data', 3);
   let wires = 0;
   for (const part of p.wiring.parts) {
@@ -127,8 +136,8 @@ export const BATTERIES = [
 
 /** A rough battery life in hours. `busy` is the share of the time the parts are on. */
 export function batteryHours(p: Pick<Project, 'wiring' | 'files' | 'meta'>, mah: number, busy: number): { milliamps: number; hours: number } {
-  const wifi = p.meta.board === 'esp32' && Object.values(p.files).some((t) => /\bWiFi\b|\bnetwork\b/.test(strip(t, p.meta.lang)));
-  const parts = p.wiring.parts.reduce((sum, x) => sum + kindOf(x.kind).draws, 0);
+  const wifi = BOARDS[p.meta.board].family === 'esp32' && Object.values(p.files).some((t) => /\bWiFi\b|\bnetwork\b/.test(strip(t, p.meta.lang)));
+  const parts = p.wiring.parts.reduce((sum, x) => sum + drawOf(x), 0);
   const milliamps = Math.round(BOARDS[p.meta.board].draws + (wifi ? 80 : 0) + parts * busy);
   return { milliamps, hours: (mah * 0.8) / milliamps };
 }

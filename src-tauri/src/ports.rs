@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 pub struct Port {
     pub name: String,
     pub label: String,
-    /// "uno" or "esp32" when the USB chip makes it certain enough to suggest.
+    /// The board's name in voltwren.json, when the USB chip makes it certain enough to suggest.
     pub likely: Option<&'static str>,
 }
 
@@ -20,6 +20,8 @@ pub struct Port {
 pub fn guess(vid: u16, pid: u16) -> Option<&'static str> {
     match (vid, pid) {
         (0x2341 | 0x2a03, 0x0001 | 0x0043) => Some("uno"),
+        (0x2341, 0x1002) => Some("unor4"),
+        (0x2886, 0x0056 | 0x8056) => Some("xiao"),
         (0x10c4, 0xea60 | 0xea70) | (0x1a86, 0x55d4) => Some("esp32"),
         _ => None,
     }
@@ -231,5 +233,7 @@ mod tests {
     fn shared_chips_give_no_guess() {
         assert_eq!(guess(0x1a86, 0x7523), None);
         assert_eq!(guess(0x2341, 0x0043), Some("uno"));
+        assert_eq!(guess(0x2341, 0x1002), Some("unor4"));
+        assert_eq!(guess(0x303a, 0x1001), None, "every newer ESP32 with USB inside");
     }
 }

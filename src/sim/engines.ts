@@ -3,16 +3,17 @@ import mjsUrl from '@micropython/micropython-webassembly-pyscript/micropython.mj
 import wasmUrl from '@micropython/micropython-webassembly-pyscript/micropython.wasm?url';
 import { core, sentence, type SimInput } from '../bridge';
 import boardPy from './board.py?raw';
-import { Lcd } from './lcd';
+import { colours, show, Wires } from './devices';
 import { MEMORY_BYTES, typeText, writeInputs } from './memory';
 import pythonWorker from './python.worker?worker&url';
-import type { Inputs, Pins, Run, Step } from './types';
-import { DISPLAY_ADDRESS } from './types';
+import type { Inputs, Pins, Run, Shown, Step } from './types';
+import { DARK, DISPLAY_ADDRESS, MOTION_ADDRESS, OLED_ADDRESS } from './types';
 import unoWorker from './uno.worker?worker&url';
+import { moveInputs } from './world';
 
 export interface Hear {
   started(): void;
-  state(pins: Pins, display: [string, string] | null): void;
+  state(pins: Pins, shown: Shown): void;
   /** Text the program printed, with its time in ms where the simulator knows it. */
   text(t: string, ms?: number): void;
   /** `error` is the program's own message, or null if it finished or was stopped. */
@@ -58,7 +59,7 @@ export function startUno(hex: string, inputs: Inputs, hear: Hear): Engine {
       if (over) return;
       if (m.t === 'started') hear.started();
       else if (m.t === 'state') {
-        hear.state(m.pins, m.display);
+        hear.state(m.pins, m.shown);
         if (m.text) hear.text(String(m.text), m.ms);
       } else if (m.t === 'error') stop(String(m.message));
     };
@@ -73,10 +74,10 @@ export function startPython(files: Record<string, string>, inputs: Inputs, hear:
   const mem = new Int32Array(memory);
   writeInputs(mem, inputs);
   const pins: Pins = {};
-  let display: [string, string] | null = null, over = false, dirty = false;
-  const show = () => {
+  let shown = DARK, over = false, dirty = false;
+  const tell = () => {
     dirty = false;
-    if (!over) hear.state({ ...pins }, display);
+    if (!over) hear.state({ ...pins }, shown);
   };
   const stop = (e: string | null) => {
     if (over) return;
@@ -91,12 +92,12 @@ export function startPython(files: Record<string, string>, inputs: Inputs, hear:
       if (m.t === 'started') hear.started();
       else if (m.t === 'out') hear.text(String(m.text), m.ms);
       else if (m.t === 'pin') pins[m.n] = { level: m.level, freq: m.freq, duty: m.duty };
-      else if (m.t === 'display') display = m.lines;
+      else if (m.t === 'shown') shown = m.shown;
       else if (m.t === 'error') return stop(String(m.message));
       else if (m.t === 'ended') return stop(null);
       if (!dirty) {
         dirty = true;
-        requestAnimationFrame(show);
+        requestAnimationFrame(tell);
       }
     };
     worker.postMessage({ t: 'start', mjs: full(mjsUrl), wasm: full(wasmUrl), boardPy, files, memory });
@@ -116,6 +117,7 @@ export function esp32Lines(i: Inputs, was: Map<string, string>): SimInput[] {
   }
   if (i.sonar[0]) all.push(['s', { t: 'sonar', ...i.sonar[0] }]);
   if (i.display) all.push(['d', { t: 'i2c', addr: DISPLAY_ADDRESS, reg: 0, bytes: [0] }]);
+  if (i.oled) all.push(['o', { t: 'i2c', addr: OLED_ADDRESS, reg: 0, bytes: [0] }]);
   return all.filter(([k, v]) => {
     const text = JSON.stringify(v);
     if (was.get(k) === text) return false;
@@ -124,14 +126,36 @@ export function esp32Lines(i: Inputs, was: Map<string, string>): SimInput[] {
   }).map(([, v]) => v);
 }
 
-export function startEsp32(slug: string, inputs: Inputs, hear: Hear): Engine {
-  const pins: Pins = {}, lcd = new Lcd(), was = new Map<string, string>();
-  let over = false, dirty = false, up = false, now = inputs;
+/** `standIn` says which simulator pin plays each of the board's pins, when they differ. */
+export function startEsp32(slug: string, standIn: Record<number, number> | null, inputs: Inputs, hear: Hear): Engine {
+  const pins: Pins = {}, wires = new Wires(), was = new Map<string, string>(), { motion } = wires;
+  const back = standIn && Object.fromEntries(Object.entries(standIn).map(([mine, its]) => [its, Number(mine)]));
   const pwm = new Set<number>();
+  let strips: Shown['strips'] = {};
+  let over = false, dirty = false, up = false, asleep = true, now = inputs;
   const send = (i: Inputs) => {
     now = i;
-    const lines = up ? esp32Lines(i, was) : [];
+    if (!up) return;
+    const lines = esp32Lines(moveInputs(i, standIn), was);
+    if (i.motion) {
+      const from = asleep ? 0 : 0x3a;
+      motion.set(i.motion);
+      const bytes = [...motion.reg.subarray(from, asleep ? 128 : 0x49)], text = bytes.join();
+      if (was.get('m') !== text) lines.push({ t: 'i2c', addr: MOTION_ADDRESS, reg: from, bytes });
+      was.set('m', text);
+      asleep = false;
+    }
     if (lines.length) core.simSend(lines).catch(() => {});
+  };
+  /** The simulator keeps a sensor's memory itself, so it needs new readings when the program changes the sensor's settings. */
+  const wrote = (m: { addr: number; start: number; hex: string }) => {
+    const bytes = (m.hex.match(/../g) ?? []).map((x) => parseInt(x, 16));
+    if (m.start) wires.start(m.addr, now);
+    bytes.forEach((b) => wires.write(b));
+    if (m.addr !== MOTION_ADDRESS || !m.start || bytes.length < 2) return;
+    // Writing 80 to this one starts the sensor again.
+    if (bytes[0]! <= 0x6b && bytes[0]! + bytes.length - 2 >= 0x6b && bytes[0x6c - bytes[0]!]! & 0x80) asleep = true;
+    send(now);
   };
   const end = (e: string | null) => {
     if (over) return;
@@ -144,16 +168,24 @@ export function startEsp32(slug: string, inputs: Inputs, hear: Hear): Engine {
     if (kind === 'end') return end('The simulator stopped by itself.');
     let m;
     try { m = JSON.parse(text); } catch { return; }
+    if (back && m.gpio !== undefined) {
+      if (back[m.gpio] === undefined) return;
+      m.gpio = back[m.gpio];
+    }
     if (m.e === 'pin' && !pwm.has(m.gpio)) pins[m.gpio] = { level: m.v ? 1 : 0, freq: 0, duty: m.v ? 1 : 0 };
     else if (m.e === 'pwm') {
       if (m.freq) pwm.add(m.gpio); else pwm.delete(m.gpio);
       pins[m.gpio] = { level: m.duty > 0 ? 1 : 0, freq: m.duty > 0 && m.duty < 1 ? m.freq : 0, duty: m.duty };
-    } else if (m.e === 'i2cw' && m.addr === DISPLAY_ADDRESS) lcd.write(m.b);
+    } else if (m.e === 'i2cw') wrote(m);
+    else if (m.e === 'leds') {
+      const lights = now.strips.find((s) => s.pin === m.gpio)?.lights;
+      if (lights) strips = { ...strips, [m.gpio]: colours(m.hex.match(/../g).map((x: string) => parseInt(x, 16)), lights, strips[m.gpio]) };
+    }
     if (!dirty) {
       dirty = true;
       requestAnimationFrame(() => {
         dirty = false;
-        if (!over) hear.state({ ...pins }, lcd.lines());
+        if (!over) hear.state({ ...pins }, show(wires, strips));
       });
     }
   }).then(() => { up = true; send(now); hear.started(); }, (e) => end(sentence(e)));

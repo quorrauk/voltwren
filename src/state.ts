@@ -5,13 +5,15 @@ import { core, sentence, type Port, type Script, type Settings } from './bridge'
 import { BADGES } from './content/badges';
 import { lessonById, lessonProject, lessonSteps, mark, type Marked } from './content';
 import type { Lesson } from './content/types';
+import { BOARDS, samePins } from './model/boards';
 import { check } from './model/checks';
+import { serialSpeed } from './model/code';
 import { cppProblems, pythonProblem, type Problem } from './model/errors';
 import { Readings } from './model/readings';
 import { mainFile, type Board, type Meta, type Project, type Wiring } from './model/types';
 import { runTest, startEsp32, startPython, startUno, type Engine, type Hear } from './sim/engines';
-import type { Pins } from './sim/types';
-import { startValue, toInputs, type Bench } from './sim/world';
+import { DARK, type Pins, type Shown } from './sim/types';
+import { standInPins, startValue, toInputs, type Bench } from './sim/world';
 
 export type Page = 'home' | 'learn' | 'bugs' | 'samples' | 'parts' | 'badges' | 'help' | 'settings' | 'project';
 export type Tab = 'lesson' | 'bench' | 'wiring' | 'libraries' | 'history' | 'log' | 'help';
@@ -32,11 +34,15 @@ export const readings = signal(new Readings());
 /** Goes up when `readings` gets new values, because it changes in place. */
 export const readingsTick = signal(0);
 export const pins = signal<Pins>({});
-export const display = signal<[string, string] | null>(null);
+/** What the screens and colour strips show. */
+export const shown = signal<Shown>(DARK);
 export const bench = signal<Bench>({});
 export const marks = signal<Marked[] | null>(null);
 export const ports = signal<Port[]>([]);
 export const port = signal<string | null>(null);
+/** The serial speed the person picked, or null to follow the code. */
+export const pickedSpeed = signal<number | null>(null);
+export const speed = computed(() => pickedSpeed.value ?? (project.value ? serialSpeed(project.value) : 115200));
 export const boardLine = signal<{ port: string; baud: number } | null>(null);
 export const explained = signal<string | null>(null);
 /** Text to show in the help page's search box. */
@@ -48,6 +54,11 @@ export const toast = signal<string | null>(null);
 
 export const lesson = computed<Lesson | undefined>(() => lessonById(project.value?.meta.lesson));
 export const warnings = computed(() => (project.value ? check(project.value) : []));
+/** The plugged-in board, when it isn't the project's board but takes the same wiring and code. */
+export const twin = computed<Board | null>(() => {
+  const mine = project.value?.meta.board, its = ports.value.find((x) => x.name === port.value)?.likely;
+  return mine && its && its !== mine && samePins(mine, its) ? its : null;
+});
 export const done = computed(() => new Set(settings.value.done));
 
 // ---- dialogs: one at a time
@@ -74,6 +85,10 @@ export async function attempt<T>(what: string, f: () => Promise<T>): Promise<T |
 }
 
 // ---- settings and badges
+
+const windowsDark = signal(matchMedia('(prefers-color-scheme: dark)').matches);
+export const isDark = computed(() => settings.value.theme === 'dark' || (settings.value.theme === 'auto' && windowsDark.value));
+export const swapColours = () => change({ theme: isDark.value ? 'light' : 'dark' });
 
 export function change(s: Partial<Settings>) {
   settings.value = { ...settings.value, ...s };
@@ -125,6 +140,7 @@ export function show(p: Project) {
   messages.value = [];
   marks.value = null;
   explained.value = null;
+  pickedSpeed.value = null;
   clearOutput();
   status.value = { text: 'Ready.' };
   tab.value = lessonById(p.meta.lesson) ? 'lesson' : 'bench';
@@ -171,7 +187,7 @@ function clearOutput() {
   readings.value = new Readings();
   readingsTick.value++;
   pins.value = {};
-  display.value = null;
+  shown.value = DARK;
 }
 
 const KEEP_TEXT = 60_000;
@@ -203,7 +219,7 @@ async function approve(scripts: Script[]): Promise<boolean> {
 }
 
 /** Saves and builds. Gives the program for an Uno, "ready" for an ESP32, or null if it didn't work. */
-async function build(p: Project): Promise<{ hex: string } | 'ready' | null> {
+async function build(p: Project, standIn: Record<number, number> | null = null): Promise<{ hex: string } | 'ready' | null> {
   messages.value = [];
   const line = (l: string) => {
     messages.value = [...messages.value.slice(-800), l];
@@ -211,7 +227,7 @@ async function build(p: Project): Promise<{ hex: string } | 'ready' | null> {
     else if (/^Compiling/.test(l)) status.value = { text: 'Building…' };
   };
   for (;;) {
-    const b = await core.build(p.slug, line);
+    const b = await core.build(p.slug, standIn, line);
     if (b.kind === 'hex') return { hex: b.hex };
     if (b.kind === 'ready') return 'ready';
     if (b.kind === 'ask') {
@@ -219,15 +235,18 @@ async function build(p: Project): Promise<{ hex: string } | 'ready' | null> {
       status.value = { text: 'Stopped. The script was not allowed.', bad: true };
       return null;
     }
-    failed(b.output, p);
+    failed(b.output, p, true);
     return null;
   }
 }
-function failed(output: string, p: Project) {
+/** `forSimulator` is true when a build for the simulator failed, and not one for the real board. */
+function failed(output: string, p: Project, forSimulator = false) {
   problems.value = cppProblems(output, p.files);
   status.value = problems.value.length
     ? { text: `${problems.value.length === 1 ? 'There is 1 mistake' : `There are ${problems.value.length} mistakes`} to fix first.`, bad: true }
     : { text: 'The build failed. The messages below say why.', bad: true };
+  const { standsIn } = BOARDS[p.meta.board];
+  if (forSimulator && standsIn) messages.value = [...messages.value, '', standsIn];
 }
 
 export async function run() {
@@ -236,7 +255,7 @@ export async function run() {
   problems.value = [];
   marks.value = null;
   running.value = 'building';
-  status.value = { text: p.meta.lang === 'cpp' ? `Building… The first time takes a few minutes, while the tools for this board download${p.meta.board === 'esp32' ? ' (they need about 7 GB of space)' : ''}.` : 'Starting…' };
+  status.value = { text: p.meta.lang === 'cpp' ? `Building… The first time takes a few minutes, while the tools for this board download${BOARDS[p.meta.board].family === 'esp32' ? ' (they need about 7 GB of space)' : ''}.` : 'Starting…' };
   try {
     await closeLine();
     if (!(await save())) return void (running.value = 'no');
@@ -246,10 +265,11 @@ export async function run() {
       const files = { ...(await secretStubs()), ...p.files };
       start = (h) => startPython(files, inputsNow(), h);
     } else {
-      const b = await build(p);
+      const standIn = standInPins(p.meta.board, p.wiring.parts);
+      const b = await build(p, standIn);
       if (!b || running.value !== 'building') return void (running.value = 'no');
       status.value = { text: 'Starting…' };
-      start = b === 'ready' ? (h) => startEsp32(p.slug, inputsNow(), h) : (h) => startUno(b.hex, inputsNow(), h);
+      start = b === 'ready' ? (h) => startEsp32(p.slug, standIn, inputsNow(), h) : (h) => startUno(b.hex, inputsNow(), h);
     }
     clearOutput();
     began = performance.now();
@@ -257,11 +277,11 @@ export async function run() {
       started: () => {
         began = performance.now();
         running.value = 'running';
-        status.value = { text: 'Running in the simulator.' };
+        status.value = { text: p.meta.board === 'esp32' || p.meta.board === 'uno' ? 'Running in the simulator.' : `Running in the simulator, on ${BOARDS[p.meta.board].family === 'uno' ? 'an older Uno' : 'an original ESP32'} standing in for your board.` };
       },
       state: (s, d) => {
         pins.value = s;
-        if (d) display.value = d;
+        shown.value = d;
       },
       text: heard,
       ended: (error) => {
@@ -364,12 +384,27 @@ export async function upload(installMicropython = false): Promise<void> {
     }
     finish('did-upload');
     status.value = { text: 'Uploaded. Your program is running on the board.' };
-    await openLine(115200);
+    await afterUpload();
   } catch (e) {
     status.value = { text: sentence(e), bad: true };
   } finally {
     running.value = 'no';
   }
+}
+/** Boards with USB inside the chip leave Windows for a moment after an upload, and can come back under another name. */
+async function afterUpload() {
+  for (let i = 0; i < 12; i++) {
+    await findPorts();
+    const own = ports.value.find((x) => x.likely === project.value?.meta.board);
+    if (own) port.value = own.name;
+    if (port.value) {
+      const text = status.value;
+      await openLine(speed.value);
+      if (boardLine.value) return void (status.value = text);
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  status.value = { text: 'Uploaded. The board has not come back yet. Press Listen to the board when it does.' };
 }
 let comeBack = 0;
 /** The board went away. Listens again as soon as it returns, unless something else happens first. */
@@ -418,15 +453,26 @@ export async function checkBoard() {
   if (r.port) port.value = r.port;
   const wrong = r.board && project.value && r.board !== project.value.meta.board;
   await tell(r.board ? 'Your board is ready' : 'Let\'s find out what is wrong',
-    r.steps.map((s) => `${s.ok ? '✓' : '✗'} ${s.step}: ${s.say}`).join('\n\n') + (wrong ? `\n\nBut this project is for the other kind of board. Pick "Copy for another board" in the project menu.` : ''));
+    r.steps.map((s) => `${s.ok ? '✓' : '✗'} ${s.step}: ${s.say}`).join('\n\n') + (wrong ? `\n\nBut this project is for the ${boardName(project.value!.meta.board)}. ${samePins(r.board!, project.value!.meta.board) ? 'Press the button at the top that offers to change it.' : 'Pick "Copy for…" in the More menu.'}` : ''));
 }
 
 // ---- start-up
 
-export const boardName = (b: Board) => (b === 'uno' ? 'Arduino Uno' : 'ESP32');
+/** Opens a project the person double-clicked in Windows, or opened from Sparkbench. */
+async function openedFile() {
+  const p = await attempt('The project could not be opened', core.openedFile);
+  if (!p) return;
+  if (project.value) await leave();
+  if (project.value) return say(`"${p.meta.name}" is in your projects.`); // they chose to stay
+  show(p);
+  say('Opened as a new project. Read the code before you upload it.');
+}
+
+export const boardName = (b: Board) => BOARDS[b].name;
 
 export async function startApp() {
   settings.value = await core.getSettings().catch(() => settings.value);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => (windowsDark.value = e.matches));
   effect(() => {
     const s = settings.value, root = document.documentElement;
     root.dataset.theme = s.theme;
@@ -442,4 +488,8 @@ export async function startApp() {
     listenAgain(was);
   });
   addEventListener('beforeunload', () => void save());
+  if (core.window() === 'main') {
+    await core.onOpened(() => void openedFile());
+    await openedFile();
+  }
 }

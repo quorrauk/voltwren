@@ -7,9 +7,11 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const AVR = '/usr/share/arduino/hardware/arduino/avr';
-const servo = process.env.SERVO_LIB ?? '/tmp/servo/Servo-1.2.2/src';
+/** Made by tests/libraries.sh. */
+const LIBS = process.env.LIBRARIES ?? '/tmp/voltwren-libraries';
+const libs = ['Servo/src', 'Servo/src/avr', 'Adafruit_NeoPixel', 'Adafruit_SSD1306', 'Adafruit-GFX-Library', 'Adafruit_BusIO', 'Adafruit_MPU6050', 'Adafruit_Sensor'].map((d) => `${LIBS}/${d}`);
 const out = join(tmpdir(), 'voltwren-avr');
-const inc = [`${AVR}/cores/arduino`, `${AVR}/variants/standard`, `${AVR}/libraries/Wire/src`, servo].flatMap((d) => ['-I', d]);
+const inc = [`${AVR}/cores/arduino`, `${AVR}/variants/standard`, `${AVR}/libraries/Wire/src`, `${AVR}/libraries/SPI/src`, ...libs].flatMap((d) => ['-I', d]);
 const flags = ['-mmcu=atmega328p', '-DF_CPU=16000000L', '-DARDUINO=10808', '-DARDUINO_AVR_UNO', '-DARDUINO_ARCH_AVR', '-Os', '-ffunction-sections', '-fdata-sections', '-flto', ...inc];
 const cpp = ['-std=gnu++17', '-fpermissive', '-fno-exceptions', '-fno-threadsafe-statics'];
 let core: Promise<string[]> | undefined;
@@ -17,8 +19,8 @@ let core: Promise<string[]> | undefined;
 function buildCore() {
   return (core ??= (async () => {
     mkdirSync(out, { recursive: true });
-    const dirs = [`${AVR}/cores/arduino`, `${AVR}/libraries/Wire/src`, `${AVR}/libraries/Wire/src/utility`, `${servo}/avr`];
-    const files = dirs.flatMap((d) => readdirSync(d).filter((f) => /\.(c|cpp|S)$/.test(f)).map((f) => join(d, f)));
+    const dirs = [`${AVR}/cores/arduino`, `${AVR}/libraries/Wire/src`, `${AVR}/libraries/Wire/src/utility`, `${AVR}/libraries/SPI/src`, ...libs];
+    const files = dirs.flatMap((d) => readdirSync(d).filter((f) => /\.(c|cpp|S)$/.test(f) && !/^glcdfont/.test(f)).map((f) => join(d, f)));
     return Promise.all(files.map(async (f) => {
       const o = join(out, f.replaceAll('/', '_') + '.o');
       if (!existsSync(o)) await run(/\.cpp$/.test(f) ? 'avr-g++' : 'avr-gcc', [...flags, ...(/\.cpp$/.test(f) ? cpp : /\.S$/.test(f) ? ['-x', 'assembler-with-cpp'] : []), '-c', f, '-o', `${o}.${process.pid}`]).then(() => renameSync(`${o}.${process.pid}`, o));

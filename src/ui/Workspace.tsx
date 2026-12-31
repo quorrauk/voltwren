@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { core } from '../bridge';
-import type { Board } from '../model/types';
+import { BOARD_LIST, samePins } from '../model/boards';
 import { mainFile } from '../model/types';
 import {
-  ask, attempt, boardLine, boardName, change, checkBoard, create, edit, file, findPorts, goTo, leave, lesson, messages, page, port, ports, printing, problems, project, run, running, save, say, settings,
-  status, stop, tab, unsaved, upload, warnings, type Tab,
+  ask, attempt, boardLine, boardName, checkBoard, create, edit, file, findPorts, goTo, leave, lesson, messages, page, port, ports, printing, problems, project, run, running, save, say,
+  status, stop, tab, twin, unsaved, upload, warnings, type Tab,
 } from '../state';
+import { ColourSwitch } from './App';
 import { Bench } from './Bench';
 import { Editor, explainWord, tidy } from './Editor';
 import { HelpPanel } from './Help';
@@ -40,7 +41,9 @@ export function Workspace() {
           </label>
         )}
         <button disabled={busy !== 'no' && busy !== 'running'} onClick={() => void checkBoard()}>Check board</button>
+        <ColourSwitch />
         <Menu />
+        {twin.value && busy === 'no' && <p class="offer">Your board looks like an {boardName(twin.value)}. It takes the same code and wiring. <button onClick={() => edit({ meta: { ...p.meta, board: twin.value! } })}>Change this project to {boardName(twin.value)}</button></p>}
       </header>
       <p class={`status ${status.value.bad ? 'bad' : ''}`} role="status">{status.value.text}</p>
       <section class="code" aria-label="Code">
@@ -119,7 +122,6 @@ function Menu() {
   const box = useRef<HTMLDetailsElement>(null);
   const p = project.value!;
   const act = (f: () => unknown) => () => { box.current!.open = false; void f(); };
-  const other: Board = p.meta.board === 'uno' ? 'esp32' : 'uno';
   return (
     <details class="menu" ref={box} onKeyDown={(e) => { if (e.key === 'Escape') box.current!.open = false; }}>
       <summary>More</summary>
@@ -143,14 +145,14 @@ function Menu() {
           const name = await attempt('The backup was not made', () => core.backupNow(p.slug));
           if (name) say(`Backed up and locked: ${name}`);
         })}>Back up now</button>
-        {p.meta.lang === 'cpp' && <button onClick={act(async () => {
-          if (await ask({ title: `Copy for ${boardName(other)}?`, body: 'Voltwren makes a new project with the same code. The two boards have different pins, so you must choose the pins again, in the code and in the wiring.', yes: 'Make the copy', no: 'Cancel' })) {
-            await create({ ...p.meta, name: `${p.meta.name} (${boardName(other)})`.slice(0, 60), board: other, lesson: null }, { parts: p.wiring.parts.map((x) => ({ ...x, pins: {} })) }, p.files);
+        {p.meta.lang === 'cpp' && BOARD_LIST.filter((b) => b !== p.meta.board).map((other) => <button key={other} onClick={act(async () => {
+          const same = samePins(p.meta.board, other);
+          if (await ask({ title: `Copy for ${boardName(other)}?`, body: `Voltwren makes a new project with the same code. ${same ? 'Your pins and wiring stay as they are.' : 'The two boards have different pins, so you must choose the pins again, in the code and in the wiring.'}`, yes: 'Make the copy', no: 'Cancel' })) {
+            await create({ ...p.meta, name: `${p.meta.name.slice(0, 30)} (${boardName(other)})`.slice(0, 60), board: other, lesson: null }, { parts: p.wiring.parts.map((x) => ({ ...x, pins: same ? x.pins : {} })) }, p.files);
           }
-        })}>Copy for {boardName(other)}…</button>}
+        })}>Copy for {boardName(other)}…</button>)}
         {p.meta.lang === 'cpp' && <button onClick={act(tidy)}>Tidy the code</button>}
         <button onClick={act(() => { printing.value = true; requestAnimationFrame(() => { window.print(); printing.value = false; }); })}>Print…</button>
-        <button onClick={act(() => change({ theme: settings.value.theme === 'dark' ? 'light' : 'dark' }))}>{settings.value.theme === 'dark' ? 'Light colours' : 'Dark colours'}</button>
         <button onClick={act(() => (page.value = 'settings'))}>Settings</button>
         <button onClick={act(async () => {
           if (!(await ask({ title: `Move "${p.meta.name}" to the Recycle Bin?`, body: 'The whole project folder goes, with its log and history. You can get it back from the Recycle Bin.', yes: 'Move it', no: 'Keep it', danger: true }))) return;

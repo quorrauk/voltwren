@@ -1,6 +1,6 @@
 //! Runs the build tools as separate programs. This is the only place that starts one.
 use crate::paths::{self, Paths};
-use crate::projects::{platformio_ini, Board, Lang, Project};
+use crate::projects::{platformio_ini, Board, Lang, PinMap, Project};
 use crate::Res;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -51,6 +51,17 @@ pub enum Built {
     Ask { scripts: Vec<Script> },
     /// The code has mistakes. The output says where.
     Failed { output: String },
+}
+
+/// What a build is for.
+#[derive(Clone, Copy)]
+pub enum Goal<'a> {
+    /// Boards that need a stand-in can say which of its pins to use.
+    Simulate(Option<&'a PinMap>),
+    /// The real board's program, without sending it anywhere.
+    Check,
+    /// The port the board is on.
+    Upload(&'a str),
 }
 
 pub struct Tools {
@@ -115,7 +126,7 @@ impl Tools {
     }
 
     /// Copies the project into the app's own build folder, so building never changes the person's files.
-    fn lay_out(&self, project: &Project, secrets: &[(String, String)]) -> Res<PathBuf> {
+    fn lay_out(&self, project: &Project, secrets: &[(String, String)], pins: Option<&PinMap>) -> Res<PathBuf> {
         let dir = self.paths.build_dir(&project.slug)?;
         let src = dir.join("src");
         let _ = fs::remove_dir_all(&src);
@@ -124,8 +135,16 @@ impl Tools {
         }
         // Changing this file makes PlatformIO rebuild everything, so write it only when it differs.
         let ini = platformio_ini(&project.meta);
-        if fs::read(dir.join("platformio.ini")).ok().as_deref() != Some(ini.as_bytes()) {
-            paths::write(&dir.join("platformio.ini"), ini.as_bytes())?;
+        let mut made = vec![(dir.join("platformio.ini"), ini)];
+        if let Some(s) = project.meta.board.stand_in() {
+            let variant = dir.join("variants").join("standin");
+            made.push((variant.join("pins_arduino.h"), s.pins_h.into()));
+            made.push((variant.join("io_pin_remap.cpp"), s.remap_cpp(pins.unwrap_or(&s.any_map()))?));
+        }
+        for (path, text) in made {
+            if fs::read(&path).ok().as_deref() != Some(text.as_bytes()) {
+                paths::write(&path, text.as_bytes())?;
+            }
         }
         if !secrets.is_empty() {
             match project.meta.lang {
@@ -142,12 +161,13 @@ impl Tools {
         project: &Project,
         secrets: &[(String, String)],
         approved: &[Script],
-        port: Option<&str>,
+        goal: Goal,
         cancel: &Cancel,
         mut line: impl FnMut(&str),
     ) -> Res<Built> {
-        let dir = self.lay_out(project, secrets)?;
-        let result = self.build_in(&dir, project, approved, port, cancel, &mut line);
+        let pins = if let Goal::Simulate(p) = goal { p } else { None };
+        let dir = self.lay_out(project, secrets, pins)?;
+        let result = self.build_in(&dir, project, approved, goal, cancel, &mut line);
         // The compiled program still holds them, as it does on the board itself.
         for f in ["secrets.h", "secrets.py"] {
             let _ = fs::remove_file(dir.join("src").join(f));
@@ -160,15 +180,13 @@ impl Tools {
         dir: &Path,
         project: &Project,
         approved: &[Script],
-        port: Option<&str>,
+        goal: Goal,
         cancel: &Cancel,
         line: &mut impl FnMut(&str),
     ) -> Res<Built> {
         let d = dir.to_str().ok_or("Your Windows user folder has a name these tools can't read.")?;
-        let env = match project.meta.board {
-            Board::Uno => "uno",
-            Board::Esp32 => "esp32",
-        };
+        let board = project.meta.board;
+        let env = if matches!(goal, Goal::Simulate(_)) { board.sim_env() } else { board.board_env() };
         let mut output = String::new();
         let mut keep = |l: &str, line: &mut dyn FnMut(&str)| {
             if output.len() < 200_000 {
@@ -199,7 +217,7 @@ impl Tools {
             }
         }
         let mut args = vec!["pio", "run", "-d", d, "-e", env];
-        if let Some(port) = port {
+        if let Goal::Upload(port) = goal {
             args.extend(["-t", "upload", "--upload-port", port]);
         }
         if !self.job(&args, dir, cancel, |l| keep(l, line))? {
@@ -208,16 +226,16 @@ impl Tools {
         // The tools are unpacked by now, so their downloads (gigabytes, for the ESP32) are only taking up space.
         let _ = fs::remove_dir_all(self.core_dir().join(".cache").join("downloads"));
         let made = dir.join(".pio").join("build").join(env);
-        match project.meta.board {
-            Board::Uno => Ok(Built::Hex { hex: paths::read_text(&made.join("firmware.hex"), 1_000_000)? }),
-            Board::Esp32 => Ok(Built::Ready),
+        if matches!(goal, Goal::Simulate(_)) && board.is_uno() {
+            return Ok(Built::Hex { hex: paths::read_text(&made.join("firmware.hex"), 1_000_000)? });
         }
+        Ok(Built::Ready)
     }
 
     /// Joins an ESP32 build into the single image the simulator loads.
-    pub fn esp32_image(&self, slug: &str, cancel: &Cancel) -> Res<PathBuf> {
+    pub fn esp32_image(&self, slug: &str, board: Board, cancel: &Cancel) -> Res<PathBuf> {
         let dir = self.paths.build_dir(slug)?;
-        let build = dir.join(".pio").join("build").join("esp32");
+        let build = dir.join(".pio").join("build").join(board.sim_env());
         let image = dir.join("flash.bin");
         let core = self.core_dir();
         let s = |p: &Path| p.to_str().map(str::to_owned).ok_or("Your Windows user folder has a name these tools can't read.");
@@ -236,7 +254,7 @@ impl Tools {
         cancel: &Cancel,
         mut line: impl FnMut(&str),
     ) -> Res<bool> {
-        let dir = self.lay_out(project, secrets)?;
+        let dir = self.lay_out(project, secrets, None)?;
         let src = dir.join("src");
         let result = (|| {
             if install {

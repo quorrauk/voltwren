@@ -1,12 +1,15 @@
 // Memory shared by the screen and a running MicroPython program. Whole numbers only.
-import { DISPLAY_ADDRESS, type Inputs } from './types';
+import type { Wires } from './devices';
+import { DISPLAY_ADDRESS, MOTION_ADDRESS, type Inputs } from './types';
 
 const PINS = 40;
 const STOP = 0; // an unused slot the program sleeps on
 const LEVEL = 1; // what drives each pin: 0, 1, or 2 for nothing
 const ANALOG = LEVEL + PINS; // 0 to 4095
 const DISPLAY = ANALOG + PINS;
-const SONAR = DISPLAY + 1; // trig, echo, mm + 1
+const OLED = DISPLAY + 1;
+const MOTION = OLED + 1; // 1 if there is one, then its tilts and its turning
+const SONAR = MOTION + 4; // trig, echo, mm + 1
 const TYPED = SONAR + 12; // how many letters have been typed since the start
 const RING = TYPED + 1;
 const RING_SIZE = 1024;
@@ -18,6 +21,8 @@ export function writeInputs(mem: Int32Array, i: Inputs) {
     mem[ANALOG + n] = Math.max(0, Math.min(4095, Math.round(((i.volts[n] ?? 0) / 3.3) * 4095)));
   }
   mem[DISPLAY] = i.display ? 1 : 0;
+  mem[OLED] = i.oled ? 1 : 0;
+  mem.set(i.motion ? [1, i.motion.forward, i.motion.side, i.motion.turn] : [0, 0, 0, 0], MOTION);
   for (let s = 0; s < 4; s++) {
     const x = i.sonar[s];
     mem.set(x ? [x.trig, x.echo, x.mm + 1] : [0, 0, 0], SONAR + s * 3);
@@ -36,19 +41,30 @@ export interface Clock {
 }
 export interface Events {
   pin(n: number, level: 0 | 1, freq: number, duty: number): void;
-  show(byte: number): void;
+  /** The bytes a program sent to a colour strip. */
+  strip(pin: number, bytes: number[]): void;
 }
 
 /** The module that `board.py` calls. Nothing else is shared with the program. */
-export function boardModule(mem: Int32Array, clock: Clock, on: Events) {
+export function boardModule(mem: Int32Array, clock: Clock, wires: Wires, on: Events) {
   const pull: Record<number, number> = {};
   let read = 0;
+  /** Starts an I2C message, with the sensor's readings brought up to date. */
+  const start = (a: number, writing: boolean) => {
+    const [has, forward, side, turn] = mem.subarray(MOTION, MOTION + 4) as unknown as [number, number, number, number];
+    if (has && a === MOTION_ADDRESS) wires.motion.set({ forward, side, turn });
+    return wires.start(a, { display: mem[DISPLAY] === 1, oled: mem[OLED] === 1, motion: has ? { forward, side, turn } : null }, writing);
+  };
   const level = (n: number) => {
     const v = mem[LEVEL + n];
     return v === 2 ? (pull[n] === 2 ? 1 : 0) : v;
   };
   return {
     DISPLAY: DISPLAY_ADDRESS,
+    start,
+    send: (b: number) => wires.write(b & 255),
+    take: () => wires.read(),
+    strip: (n: number, bytes: string) => on.strip(n, (bytes.match(/../g) ?? []).map((x) => parseInt(x, 16))),
     now: () => clock.now(),
     sleep: (ms: number) => clock.sleep(ms),
     mode: (n: number, _mode: number, p: number) => void (pull[n] = p),
@@ -56,10 +72,6 @@ export function boardModule(mem: Int32Array, clock: Clock, on: Events) {
     pwm: (n: number, freq: number, duty: number) => on.pin(n, duty > 0 ? 1 : 0, duty > 0 && duty < 65535 ? freq : 0, duty / 65535),
     level: (n: number) => (clock.now(), level(n)),
     analog: (n: number) => (clock.now(), mem[ANALOG + n]),
-    device: (a: number) => a === DISPLAY_ADDRESS && mem[DISPLAY] === 1,
-    reg: () => 0,
-    set_reg: () => {},
-    show: (b: number) => on.show(b & 255),
     pulse: (n: number, want: number, timeout: number) => {
       for (let s = 0; s < 4; s++) {
         const [, echo, mm] = mem.subarray(SONAR + s * 3, SONAR + s * 3 + 3);

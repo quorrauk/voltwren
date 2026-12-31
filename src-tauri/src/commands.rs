@@ -1,9 +1,9 @@
 //! Everything the screen may ask for. Each command checks its input, then hands over to one module.
 use crate::esp32sim::{Esp32Sim, Input};
 use crate::paths::Paths;
-use crate::projects::{self, Board, Meta, Project};
+use crate::projects::{self, Board, Meta, PinMap, Project};
 use crate::settings::{self, Settings};
-use crate::tools::{Built, Cancel, Script, Tools};
+use crate::tools::{Built, Cancel, Goal, Script, Tools};
 use crate::{backup, history, journal, ports, readings, secrets, share, Res};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -123,6 +123,24 @@ pub async fn import_sketch(app: AppHandle, core: C<'_>, board: Board) -> Res<Opt
 #[tauri::command]
 pub async fn import_shared(app: AppHandle, core: C<'_>) -> Res<Option<Project>> {
     let Some(f) = pick_file(&app, "Open a shared project", "Voltwren project", &["voltwren"]).await else { return Ok(None) };
+    share::import(core.paths(), &crate::paths::read(&f, 100_000_000)?).map(Some)
+}
+/// Where a project that the person opened from Windows waits until the screen asks for it.
+#[derive(Default)]
+pub struct Opened(pub Mutex<Option<PathBuf>>);
+
+/// Takes a `.voltwren` file from the way Windows started the app: one plain path and nothing else.
+pub fn file_in(args: &[String]) -> Option<PathBuf> {
+    let [_, file] = args else { return None };
+    let f = PathBuf::from(file);
+    let ours = f.extension().is_some_and(|e| e.eq_ignore_ascii_case("voltwren"));
+    (ours && f.is_absolute() && f.is_file()).then_some(f)
+}
+
+/// The screen can't name the file. It only gets the one Windows handed over, once, checked like any shared project.
+#[tauri::command]
+pub fn opened_file(core: C, opened: State<Opened>) -> Res<Option<Project>> {
+    let Some(f) = opened.0.lock().unwrap().take() else { return Ok(None) };
     share::import(core.paths(), &crate::paths::read(&f, 100_000_000)?).map(Some)
 }
 #[tauri::command]
@@ -277,11 +295,11 @@ pub async fn backup_restore(app: AppHandle, core: C<'_>, key: String) -> Res<Opt
 // ---- build, upload, simulate
 
 #[tauri::command(async)]
-pub fn build(core: C, slug: String, lines: Lines) -> Res<Built> {
+pub fn build(core: C, slug: String, stand_in: Option<PinMap>, lines: Lines) -> Res<Built> {
     let busy = Busy::start(&core)?;
     let p = projects::open(core.paths(), &slug)?;
     let approved = settings::private(core.paths()).approved;
-    core.tools.build(&p, &secrets_for(core.paths(), &p)?, &approved, None, &busy.1, say(&lines))
+    core.tools.build(&p, &secrets_for(core.paths(), &p)?, &approved, Goal::Simulate(stand_in.as_ref()), &busy.1, say(&lines))
 }
 
 #[tauri::command]
@@ -318,7 +336,7 @@ pub fn upload(app: AppHandle, core: C, slug: String, port: String, install_micro
         return Ok(if ok { Uploaded::Done } else { Uploaded::NeedsMicropython });
     }
     let approved = settings::private(core.paths()).approved;
-    Ok(match core.tools.build(&p, &hidden, &approved, Some(&port), &busy.1, say(&lines))? {
+    Ok(match core.tools.build(&p, &hidden, &approved, Goal::Upload(&port), &busy.1, say(&lines))? {
         Built::Hex { .. } | Built::Ready => Uploaded::Done,
         Built::Ask { scripts } => Uploaded::Ask { scripts },
         Built::Failed { output } => Uploaded::Failed { output },
@@ -336,7 +354,8 @@ pub fn cancel_job(core: C) {
 pub fn sim_start(core: C, slug: String, events: Channel<Value>) -> Res<()> {
     let image = {
         let busy = Busy::start(&core)?;
-        core.tools.esp32_image(&slug, &busy.1)?
+        let board = projects::open(core.paths(), &slug)?.meta.board;
+        core.tools.esp32_image(&slug, board, &busy.1)?
     };
     core.sim.start(core.paths(), &image, move |kind, text| {
         let _ = events.send(json!([kind, text]));
@@ -376,9 +395,10 @@ pub fn library_licences(core: C, slug: String) -> Res<Vec<Value>> {
     let busy = Busy::start(&core)?;
     let p = projects::open(core.paths(), &slug)?;
     let dir = core.paths().build_dir(&slug)?;
-    let env = if p.meta.board == Board::Uno { "uno" } else { "esp32" };
     let mut found = vec![];
-    if dir.is_dir() {
+    // Either build has the libraries, whichever the person made first.
+    let envs = [p.meta.board.sim_env(), p.meta.board.board_env()];
+    if let Some(env) = envs.into_iter().find(|e| dir.join(".pio").join("libdeps").join(e).is_dir()) {
         let d = dir.to_str().ok_or("bad folder name")?;
         core.tools.job(&["licences", d, env], &dir, &busy.1, |l| {
             if let Some(v) = l.strip_prefix("@licence ").and_then(|j| serde_json::from_str(j).ok()) {
@@ -428,6 +448,12 @@ pub fn check_board(app: AppHandle, core: C, port: Option<String>) -> Res<Value> 
     add("Cable", true, format!("Found on {}.", port.name));
     add("Driver", true, format!("Windows calls it \"{}\".", port.label));
     let mut board = None;
+    if port.likely == Some("unor4") {
+        // Its USB number says what it is. The other questions would only confuse it.
+        board = port.likely;
+        add("Board", true, "This is an Arduino Uno R4 WiFi, or a copy such as the Freenove Control Board V5 WiFi. It is ready.".into());
+        return Ok(json!({ "steps": steps, "board": board, "port": port.name }));
+    }
     match ports::is_uno(&port.name) {
         Err(e) => add("Port", false, e),
         Ok(true) => {
@@ -442,15 +468,23 @@ pub fn check_board(app: AppHandle, core: C, port: Option<String>) -> Res<Value> 
                 }
             };
             core.tools.job(&["esp32-check", &port.name], &core.paths().data, &busy.1, &mut keep)?;
-            match chip {
-                Some(c) if ["ESP32-S2", "ESP32-S3", "ESP32-C3", "ESP32-C5", "ESP32-C6", "ESP32-H2", "ESP32-P4"].iter().any(|x| c.starts_with(x)) => {
-                    add("Board", false, format!("This is an {c}. Voltwren only knows the original ESP32 so far."));
+            match chip.as_deref() {
+                Some(c) if c.starts_with("ESP32-S3") => {
+                    board = Some("xiao");
+                    add("Board", true, "An ESP32-S3 answered. Voltwren treats it as a XIAO ESP32-S3. If yours is a bigger ESP32-S3 board, its pins have other names.".into());
+                }
+                Some(c) if c.starts_with("ESP32-C3") => {
+                    board = Some("c3");
+                    add("Board", true, "An ESP32-C3 answered. It is ready.".into());
+                }
+                Some(c) if ["ESP32-S2", "ESP32-C2", "ESP32-C5", "ESP32-C6", "ESP32-H2", "ESP32-P4"].iter().any(|x| c.starts_with(x)) => {
+                    add("Board", false, format!("This is an {c}. Voltwren doesn't know that one yet. It knows the original ESP32, the XIAO ESP32-S3 and the ESP32-C3."));
                 }
                 Some(_) => {
                     board = Some("esp32");
                     add("Board", true, "An ESP32 answered. It is ready.".into());
                 }
-                None => add("Board", false, "Something is plugged in, but it did not answer as an Uno or an ESP32. On an ESP32, hold the BOOT button and check again. On an Uno, unplug anything on pins 0 and 1.".into()),
+                None => add("Board", false, "Something is plugged in, but it did not answer as a board Voltwren knows. On an ESP32, hold the BOOT button and check again. On an Uno, unplug anything on pins 0 and 1.".into()),
             }
         }
     }
@@ -488,4 +522,20 @@ pub async fn monitor_window(app: AppHandle) -> Res<()> {
         .build()
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+#[test]
+fn opens_only_a_real_project_file() {
+    let d = tempfile::tempdir().unwrap();
+    let good = d.path().join("a b.voltwren");
+    std::fs::write(&good, "x").unwrap();
+    std::fs::write(d.path().join("a.exe"), "x").unwrap();
+    let args = |a: &[&str]| std::iter::once("voltwren").chain(a.iter().copied()).map(String::from).collect::<Vec<_>>();
+    let g = good.to_str().unwrap();
+    assert_eq!(file_in(&args(&[g])), Some(good.clone()));
+    assert_eq!(file_in(&args(&[])), None);
+    assert_eq!(file_in(&args(&[g, "--self-test"])), None);
+    for bad in ["a b.voltwren", d.path().join("a.exe").to_str().unwrap(), d.path().join("gone.voltwren").to_str().unwrap()] {
+        assert_eq!(file_in(&args(&[bad])), None, "{bad}");
+    }
 }

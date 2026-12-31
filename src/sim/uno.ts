@@ -3,8 +3,8 @@ import {
   adcConfig, AVRADC, AVREEPROM, AVRIOPort, avrInstruction, AVRSPI, AVRTimer, AVRTWI, AVRUSART, AVRWatchdog, AVRClock, clockConfig, CPU, EEPROMMemoryBackend, eepromConfig,
   portBConfig, portCConfig, portDConfig, spiConfig, timer0Config, timer1Config, timer2Config, twiConfig, usart0Config, watchdogConfig, PinState as Avr,
 } from 'avr8js';
-import { Lcd } from './lcd';
-import { DISPLAY_ADDRESS, NO_INPUTS, type Inputs, type Pins, type Run, type Step } from './types';
+import { colours, show, Wires } from './devices';
+import { NO_INPUTS, type Inputs, type Pins, type Run, type Shown, type Step } from './types';
 
 const HZ = 16_000_000;
 
@@ -25,6 +25,11 @@ export function readHex(hex: string): Uint16Array {
   return new Uint16Array(bytes.buffer);
 }
 
+/** One colour strip: the bits since the last pause, and when its wire last changed. */
+interface Line { lights: number; bits: number; bytes: Uint8Array; rise: number; fall: number; level: 0 | 1; now?: Uint8Array }
+/** In clock ticks: a pulse longer than this is a 1, and a pause longer than this starts the strip again. */
+const LONG = 10, PAUSE = 640;
+
 interface Edge { rise: number; fall: number; period: number; high: number; level: 0 | 1 }
 
 export class Uno {
@@ -37,7 +42,8 @@ export class Uno {
   private held: boolean[] = [];
   private rx: number[] = [];
   private waiting = false;
-  readonly lcd = new Lcd();
+  private wires = new Wires();
+  private lines = new Map<number, Line>();
   onSerial: (byte: number) => void = () => {};
 
   constructor(hex: string) {
@@ -56,16 +62,15 @@ export class Uno {
       this.feed();
     };
     const twi = new AVRTWI(cpu, twiConfig, HZ);
-    let mine = false;
     twi.eventHandler = {
       start: () => twi.completeStart(),
       stop: () => twi.completeStop(),
-      connectToSlave: (addr) => twi.completeConnect((mine = this.inputs.display && addr === DISPLAY_ADDRESS)),
+      connectToSlave: (addr, write) => twi.completeConnect(this.wires.start(addr, this.inputs, write)),
       writeByte: (b) => {
-        if (mine) this.lcd.write(b);
-        twi.completeWrite(mine);
+        this.wires.write(b);
+        twi.completeWrite(true);
       },
-      readByte: () => twi.completeRead(255),
+      readByte: () => twi.completeRead(this.wires.read()),
     };
     this.ports.forEach((port, p) => port.addListener(() => this.changed(p)));
   }
@@ -90,6 +95,11 @@ export class Uno {
       }
       const level = s === Avr.High ? 1 : 0;
       const now = this.cpu.cycles;
+      const line = this.lines.get(n);
+      if (line) {
+        this.colour(line, level, now);
+        continue;
+      }
       const e = (this.edges[n] ??= { rise: -1, fall: now, period: 0, high: 0, level: 0 });
       if (e.level === level) continue;
       e.level = level;
@@ -103,6 +113,27 @@ export class Uno {
         if (s && e.high >= HZ / 125_000) this.echo(s);
       }
     }
+  }
+
+  private colour(l: Line, level: 0 | 1, now: number) {
+    if (l.level === level) return;
+    l.level = level;
+    if (level) {
+      if (now - l.fall > PAUSE) this.latch(l);
+      l.rise = now;
+      return;
+    }
+    l.fall = now;
+    if (l.bits < l.bytes.length * 8) {
+      const at = l.bits++;
+      if (now - l.rise > LONG) l.bytes[at >> 3]! |= 128 >> (at & 7);
+    }
+  }
+  /** After a pause, the lights take on what was sent. */
+  private latch(l: Line) {
+    if (l.bits >= 24) l.now = colours(l.bytes.subarray(0, l.bits >> 3), l.lights, l.now);
+    l.bits = 0;
+    l.bytes.fill(0);
   }
 
   /** The echo pin goes high for 58 millionths of a second for each cm. */
@@ -121,6 +152,11 @@ export class Uno {
 
   set(inputs: Inputs) {
     this.inputs = inputs;
+    if (inputs.motion) this.wires.motion.set(inputs.motion);
+    for (const n of this.lines.keys()) if (!inputs.strips.some((s) => s.pin === n)) this.lines.delete(n);
+    for (const { pin, lights } of inputs.strips) {
+      if (this.lines.get(pin)?.lights !== lights) this.lines.set(pin, { lights, bits: 0, bytes: new Uint8Array(lights * 3), rise: 0, fall: 0, level: 0 });
+    }
     const echoes = new Set(inputs.sonar.map((s) => s.echo));
     for (let n = 0; n < 20; n++) {
       if (echoes.has(n)) continue;
@@ -157,6 +193,15 @@ export class Uno {
     this.feed();
   }
 
+  shown(): Shown {
+    const strips: Shown['strips'] = {};
+    for (const [n, l] of this.lines) {
+      if (l.bits && !l.level && this.cpu.cycles - l.fall > PAUSE) this.latch(l);
+      if (l.now) strips[n] = l.now;
+    }
+    return show(this.wires, strips);
+  }
+
   pins(): Pins {
     const out: Pins = {};
     const now = this.cpu.cycles;
@@ -181,7 +226,7 @@ export function testUno(hex: string, steps: Step[], totalMs: number): Run {
   for (let ms = 0; ms < totalMs; ms += 10) {
     while (next < steps.length && steps[next]!.ms <= ms) uno.set(steps[next++]!.inputs);
     uno.run(10);
-    samples.push({ ms: ms + 10, pins: uno.pins(), display: uno.lcd.lines() });
+    samples.push({ ms: ms + 10, pins: uno.pins(), ...uno.shown() } as Run['samples'][number]);
   }
   return { samples, serial: new TextDecoder().decode(new Uint8Array(bytes)), error: null };
 }

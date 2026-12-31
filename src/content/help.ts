@@ -21,6 +21,19 @@ The first time you run an Arduino program, Voltwren downloads the tools it needs
 If an ESP32 won't start uploading, hold its BOOT button until the messages say "Writing".
 If an Uno won't upload, unplug anything on pins 0 and 1.
 Close the Arduino IDE first. Only one program can use the board at a time.`),
+  t('which-board', 'Which board have I got?', `
+- Arduino Uno: a blue board with one long black chip, or a copy of it.
+- Arduino Uno R4 WiFi: the same shape, with a USB-C socket and a grid of small red lights. The Freenove Control Board V5 WiFi works the same way, so pick this for it.
+- ESP32 dev board: a long board with a metal box marked ESP32-WROOM.
+- XIAO ESP32-S3: about the size of a thumbnail, with 7 pads on each side.
+- ESP32-C3 Super Mini: a little longer than a XIAO, with 8 pads on each side.
+Not sure? Plug it in and press Check board.
+The lights on the XIAO and the ESP32-C3 Super Mini work backwards: LOW turns them on.`),
+  t('strip', 'Colour LED strips', `
+- Join the strip's DIN end to a pin. The end marked DOUT is for the next strip.
+- Each light can pull 60 mA at full white. A USB socket gives about 500 mA, so keep a long strip dim, or give it its own 5 V supply. Join the supply's GND to the board's GND.
+- Set how many lights you have in the Wiring tab. Voltwren then works out the power.
+- Some strips want 5 V on DIN and may flicker with a 3.3 V board. A short wire helps. A level shifter chip fixes it.`),
   t('driver', 'Windows says there is no driver', `
 A driver teaches Windows how to talk to the chip in your board's USB socket. Check board tells you which chip you have.
 - CH340: get the driver from the maker, WCH, at wch-ic.com.
@@ -38,8 +51,8 @@ Pause stops the picture, not the program. Drag across the graph to zoom in, and 
 Save run keeps the readings in your project. Compare puts two runs on top of each other.
 Save run writes a CSV file, which opens in Excel. You will find it in the project's "runs" folder.`),
   t('simulator', 'What the simulator can and can\'t do', `
-The simulator runs your real program, not a copy of it. On the Uno and the ESP32 it runs the same file that goes on the board.
-It knows these parts: LED, button, dial, light sensor, temperature sensor, distance sensor, buzzer, servo and text display.
+The simulator runs your real program, not a copy of it. On the Uno and the original ESP32 it runs the same file that goes on the board. For an Uno R4 it uses an older Uno, and for a XIAO or an ESP32-C3 it uses an original ESP32, built from the same code with the pins matched up.
+It knows these parts: LED, button, dial, light sensor, temperature sensor, distance sensor, buzzer, servo, text display, colour LED strip, OLED screen and motion sensor.
 It can't do these things yet:
 - Wi-Fi and Bluetooth
 - parts that aren't on that list
@@ -100,8 +113,8 @@ To make a battery last longer:
 - Use Wi-Fi in short bursts. It uses more power than anything else on an ESP32.
 - For a project that runs for weeks, look up "deep sleep" for your board.`),
   t('compare', 'Arduino C++ or MicroPython?', `
-Arduino C++ runs on the Uno and the ESP32. It is fast, and most examples you find online use it. It is stricter about symbols such as ; and { }.
-MicroPython runs on the ESP32, not on the Uno. It is shorter and easier to read, and changes start at once because there is nothing to build.
+Arduino C++ runs on every board Voltwren knows. It is fast, and most examples you find online use it. It is stricter about symbols such as ; and { }.
+MicroPython runs on the original ESP32 here, not on the Uno, the XIAO or the ESP32-C3. It is shorter and easier to read, and changes start at once because there is nothing to build.
 Both are used in real products. If you can't decide, pick Arduino C++ for an Uno, and MicroPython for an ESP32.`),
   t('keys', 'Keyboard shortcuts', `
 - Ctrl+Enter: run in the simulator

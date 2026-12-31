@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { asking, attempt, page, project, say, show, toast, type Page } from '../state';
+import { asking, attempt, isDark, page, project, say, show, swapColours, toast, type Page } from '../state';
 import { core } from '../bridge';
 import { Badges } from './Badges';
 import { HelpPage } from './Help';
@@ -21,6 +21,7 @@ export function App() {
             <p class="brand">Voltwren</p>
             {PAGES.map(([id, name]) => <button key={id} aria-current={p === id ? 'page' : undefined} onClick={() => (page.value = id)}>{name}</button>)}
             {project.value && <button class="back" onClick={() => (page.value = 'project')}>Back to {project.value.meta.name}</button>}
+            <ColourSwitch />
           </nav>
           <main>
             {p === 'learn' || p === 'samples' || p === 'bugs' ? <Lessons key={p} set={p === 'learn' ? 'learn' : p === 'samples' ? 'sample' : 'bug'} />
@@ -33,6 +34,9 @@ export function App() {
     </>
   );
 }
+
+/** Swaps between light and dark. Settings can also follow Windows. */
+export const ColourSwitch = () => <button class="colours" onClick={swapColours}><span aria-hidden="true">{isDark.value ? '☀' : '☾'}</span> {isDark.value ? 'Light theme' : 'Dark theme'}</button>;
 
 function AskBox() {
   const a = asking.value;

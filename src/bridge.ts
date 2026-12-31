@@ -41,6 +41,9 @@ const real = {
   saveProject: (project: Project) => invoke<void>('save_project', { project }),
   deleteProject: (slug: string) => invoke<void>('delete_project', { slug }),
   importSketch: (board: Board) => invoke<Project | null>('import_sketch', { board }),
+  /** A shared project the person opened from Windows, or null. */
+  openedFile: () => invoke<Project | null>('opened_file'),
+  onOpened: (f: () => void) => listen('opened', f),
   importShared: () => invoke<Project | null>('import_shared'),
   shareWarnings: (slug: string) => invoke<{ maybePatent: boolean; secrets: string[] }>('share_warnings', { slug }),
   exportShared: (slug: string) => invoke<boolean>('export_shared', { slug }),
@@ -62,7 +65,8 @@ const real = {
   backupFolder: () => invoke<boolean>('backup_folder'),
   backupNow: (slug: string) => invoke<string>('backup_now', { slug }),
   backupRestore: (key: string) => invoke<string | null>('backup_restore', { key }),
-  build: (slug: string, on: (l: string) => void) => invoke<Built>('build', { slug, lines: lines(on) }),
+  /** `standIn` says which simulator pin plays each of the board's pins, when they differ. */
+  build: (slug: string, standIn: Record<number, number> | null, on: (l: string) => void) => invoke<Built>('build', { slug, standIn, lines: lines(on) }),
   approveScripts: (scripts: Script[]) => invoke<void>('approve_scripts', { scripts }),
   upload: (slug: string, port: string, installMicropython: boolean, on: (l: string) => void) => invoke<Uploaded>('upload', { slug, port, installMicropython, lines: lines(on) }),
   cancelJob: () => invoke<void>('cancel_job'),

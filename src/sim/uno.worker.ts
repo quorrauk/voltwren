@@ -25,7 +25,7 @@ self.onmessage = ({ data }: MessageEvent<In>) => {
         if (due > 100) skipped += due - 100;
         if (due > 0) board.run(Math.min(due, 100));
         const text = letters.decode(new Uint8Array(bytes), { stream: true }) + (dropped ? `\n(${dropped} letters skipped: the program prints too fast)\n` : '');
-        postMessage({ t: 'state', ms: board.ms, pins: board.pins(), display: board.lcd.lines(), text });
+        postMessage({ t: 'state', ms: board.ms, pins: board.pins(), shown: board.shown(), text });
         bytes = [];
         dropped = 0;
         setTimeout(turn, 16);

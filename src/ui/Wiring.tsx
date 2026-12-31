@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { BOARDS } from '../model/boards';
 import { BATTERIES, batteryHours, shoppingList } from '../model/checks';
 import { layOut } from '../model/diagram';
-import { KINDS, kindOf, LED_COLOURS, type Terminal } from '../model/parts';
+import { KINDS, kindOf, LED_COLOURS, lightsOn, type Terminal } from '../model/parts';
 import type { Board, Part } from '../model/types';
 import { project, setWiring, settings, warnings } from '../state';
 
@@ -17,7 +17,8 @@ export function WiringPanel() {
     const base = k.name.replace(/ \(.*/, '');
     const i2c = BOARDS[p.meta.board].i2c;
     const pins: Record<string, string> = Object.fromEntries(k.terminals.map((t) => [t.key, t.needs === 'i2c' ? i2c[t.key as 'sda' | 'scl'] : '']));
-    const options: Record<string, string> | undefined = kind === 'led' ? { colour: Object.keys(LED_COLOURS)[n % 6]! } : k.power === 'pick' ? { power: p.meta.board === 'uno' ? '5' : '3.3' } : undefined;
+    let options: Record<string, string> | undefined = kind === 'led' ? { colour: Object.keys(LED_COLOURS)[n % 6]! } : k.power === 'pick' ? { power: BOARDS[p.meta.board].volts === 5 ? '5' : '3.3' } : undefined;
+    if (kind === 'strip') options = { lights: '8' };
     setWiring({ parts: [...parts, { id: `${kind}-${crypto.randomUUID().slice(0, 8)}`, kind, name: n ? `${base} ${n + 1}` : base, pins, ...(options ? { options } : {}) }] });
   };
   return (
@@ -39,8 +40,8 @@ export function WiringPanel() {
           <h2>Wiring diagram</h2>
           <div class="scrolls" tabIndex={0}>
             <svg class={`diagram ${settings.value.wirePatterns ? 'patterns' : ''}`} viewBox={`0 0 ${d.width} ${d.height}`} width={d.width} role="img" aria-label="Wiring diagram. The same connections are listed below.">
-              <rect x={d.board.x} y={d.board.y} width={d.board.w} height={d.board.h} rx="8" class={`pcb ${p.meta.board}`} />
-              <text class="board-name" x={d.board.x + d.board.w / 2} y={d.board.y + d.board.h / 2} text-anchor="middle">{p.meta.board === 'uno' ? 'Uno' : 'ESP32'}</text>
+              <rect x={d.board.x} y={d.board.y} width={d.board.w} height={d.board.h} rx="8" class={`pcb ${BOARDS[p.meta.board].family}`} />
+              <text class="board-name" x={d.board.x + d.board.w / 2} y={d.board.y + d.board.h / 2} text-anchor="middle">{BOARDS[p.meta.board].short}</text>
               {d.wires.map((w) => <polyline key={`u${w.n}`} class="under" points={w.points.map((q) => q.join()).join(' ')} />)}
               {d.wires.map((w) => <polyline key={w.n} class={`wire ${w.colour} s${w.shade}`} points={w.points.map((q) => q.join()).join(' ')} />)}
               {d.pins.map((q, i) => <g key={i} class={q.used ? 'pin used' : 'pin'}><rect x={q.x - 4} y={q.y - 4} width="8" height="8" /><text x={q.side === 'left' ? q.x + 9 : q.x - 9} y={q.y + 4} text-anchor={q.side === 'left' ? 'start' : 'end'}>{q.id}</text></g>)}
@@ -82,6 +83,7 @@ function PartRow({ x, board, change, remove }: { x: Part; board: Board; change: 
       ))}
       {x.kind === 'led' && <label>Colour<select value={x.options?.colour ?? 'red'} onChange={(e) => opt('colour', e.currentTarget.value)}>{Object.keys(LED_COLOURS).map((c) => <option key={c}>{c}</option>)}</select></label>}
       {x.kind === 'led' && <label class="tick"><input type="checkbox" checked={x.options?.resistor !== 'no'} onChange={(e) => opt('resistor', e.currentTarget.checked ? 'yes' : 'no')} /> has a resistor</label>}
+      {x.kind === 'strip' && <label>Lights<input type="number" min={1} max={256} value={x.options?.lights ?? '8'} onChange={(e) => opt('lights', String(lightsOn({ ...x, options: { lights: e.currentTarget.value } })))} /></label>}
       {k.power === 'pick' && <label>Runs from<select value={x.options?.power ?? '5'} onChange={(e) => opt('power', e.currentTarget.value)}><option value="3.3">3.3 V</option><option value="5">5 V</option>{x.kind === 'other' && <option value="12">12 V</option>}</select></label>}
       <button onClick={remove} aria-label={`Remove ${x.name}`}>Remove</button>
       <small>{k.what}</small>

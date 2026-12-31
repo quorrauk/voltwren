@@ -12,7 +12,7 @@ export function install() {
   const calls: string[] = [];
   const copy = <T>(x: T): T => structuredClone(x);
   // A test sets these to steer the pretend core.
-  const steer = { hex: {} as Record<string, string>, build: null as unknown, board: null as unknown, upload: null as unknown };
+  const steer = { hex: {} as Record<string, string>, build: null as unknown, board: null as unknown, upload: null as unknown, opened: null as unknown, plugged: null as unknown };
   Object.assign(window, { fake: { projects, calls, steer, kept, runs, get settings() { return settings; } } });
   const b: Partial<Bridge> = {
     getSettings: async () => copy(settings),
@@ -41,7 +41,9 @@ export function install() {
     secretNames: async () => secrets, secretSet: async (x) => void (secrets = [...new Set([...secrets, x])]), secretDelete: async (x) => void (secrets = secrets.filter((y) => y !== x)),
     backupState: async () => ({ ready, folder }), backupSetUp: async () => ((ready = true), 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789'), backupFolder: async () => ((folder = 'C:\\OneDrive\\Backups'), true),
     backupNow: async () => 'vw-1.vwbackup', backupRestore: async () => null,
-    build: async (slug, on) => {
+    openedFile: async () => { const p = steer.opened; steer.opened = null; if (!p) return null; const made = { slug: `p${++n}`, ...copy(p) } as Project; projects.set(made.slug, made); return copy(made); },
+    onOpened: async (f) => (Object.assign(window, { fileOpened: f }), () => {}),
+    build: async (slug, _standIn, on) => {
       on('Compiling .pio/build/uno/src/main.ino.cpp.o');
       if (steer.build) return steer.build as never;
       const p = projects.get(slug)!;
@@ -53,7 +55,7 @@ export function install() {
     cancelJob: async () => {}, simStart: async () => {}, simSend: async () => {}, simStop: async () => {},
     librarySearch: async (w) => [{ name: 'Servo', owner: 'arduino-libraries', version: '1.2.2', description: `Found for ${w}` }],
     libraryLicences: async () => [{ lib: 'Servo', licence: 'LGPL-2.1', share: false }, { lib: 'Risky', licence: 'GPL-3.0', share: true }],
-    listPorts: async () => (steer.board ? [{ name: 'COM3', label: 'Arduino Uno', likely: 'uno' }] : []),
+    listPorts: async () => steer.plugged ? steer.plugged as never : (steer.board ? [{ name: 'COM3', label: 'Arduino Uno', likely: 'uno' }] : []),
     checkBoard: async () => (steer.board ?? { steps: [{ step: 'Cable', ok: false, say: "Windows can't see a board." }], board: null, port: null }) as never,
     monitorOpen: async () => void calls.push('open'), monitorClose: async () => {}, monitorSend: async (t) => void calls.push(`send ${t.trim()}`), monitorWindow: async () => {},
     onSerial: async (text, end) => void Object.assign(window, { boardSays: text, boardGoes: end }),

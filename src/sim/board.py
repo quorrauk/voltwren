@@ -156,36 +156,80 @@ def _install():
         def __init__(self, id=0, *, scl=None, sda=None, freq=400000):
             pass
 
-        def _need(self, addr):
-            if not 0 <= addr < 128 or not vw.device(addr):
+        def _start(self, addr, writing):
+            if not 0 <= addr < 128 or not vw.start(addr, writing):
                 raise OSError(19, "ENODEV")
 
         def scan(self):
-            return [a for a in range(8, 120) if vw.device(a)]
+            return [a for a in range(8, 120) if vw.start(a, False)]
 
         def readfrom_mem(self, addr, reg, n, *, addrsize=8):
-            self._need(addr)
-            return bytes(vw.reg(addr, reg + i) for i in range(n))
+            self.writeto(addr, bytes((reg,)))
+            return self.readfrom(addr, n)
+
+        def readfrom_mem_into(self, addr, reg, buf, *, addrsize=8):
+            buf[:] = self.readfrom_mem(addr, reg, len(buf))
 
         def writeto_mem(self, addr, reg, buf, *, addrsize=8):
-            self._need(addr)
-            if addr == vw.DISPLAY:
-                return self.writeto(addr, bytes((reg,)) + bytes(buf))
-            for i, b in enumerate(buf):
-                vw.set_reg(addr, reg + i, b)
+            self.writeto(addr, bytes((reg,)) + bytes(buf))
 
         def writeto(self, addr, buf, stop=True):
-            self._need(addr)
-            if addr == vw.DISPLAY:
-                for b in buf:
-                    vw.show(b)
-            elif buf:
-                self._ptr = buf[0]
-                self.writeto_mem(addr, buf[0], buf[1:])
-            return len(buf)
+            return self.writevto(addr, (buf,))
+
+        def writevto(self, addr, bufs, stop=True):
+            self._start(addr, True)
+            n = 0
+            for buf in bufs:
+                for b in bytes(buf):
+                    vw.send(b)
+                    n += 1
+            return n
 
         def readfrom(self, addr, n, stop=True):
-            return self.readfrom_mem(addr, getattr(self, "_ptr", 0), n)
+            self._start(addr, False)
+            return bytes(vw.take() for _ in range(n))
+
+        def readfrom_into(self, addr, buf, stop=True):
+            buf[:] = self.readfrom(addr, len(buf))
+
+    class NeoPixel:
+        ORDER = (1, 0, 2, 3)
+
+        def __init__(self, pin, n, bpp=3, timing=1):
+            self.pin = pin
+            self.n = n
+            self.bpp = bpp
+            self.buf = bytearray(n * bpp)
+            pin.init(Pin.OUT)
+
+        def __len__(self):
+            return self.n
+
+        def _at(self, i):
+            if not -self.n <= i < self.n:
+                raise IndexError("the strip has %d lights, numbered from 0" % self.n)
+            return i % self.n * self.bpp
+
+        def __setitem__(self, i, colour):
+            at = self._at(i)
+            for k in range(self.bpp):
+                self.buf[at + self.ORDER[k]] = colour[k]
+
+        def __getitem__(self, i):
+            at = self._at(i)
+            return tuple(self.buf[at + self.ORDER[k]] for k in range(self.bpp))
+
+        def fill(self, colour):
+            for i in range(self.n):
+                self[i] = colour
+
+        def write(self):
+            sent = self.buf if self.bpp == 3 else bytes(b for i, b in enumerate(self.buf) if i % self.bpp < 3)
+            vw.strip(self.pin._id, "".join("%02x" % b for b in sent))
+
+    strip = Module()
+    strip.NeoPixel = NeoPixel
+    sys.modules["neopixel"] = strip
 
     machine = Module()
     for name, thing in (("Pin", Pin), ("ADC", ADC), ("PWM", PWM), ("I2C", I2C), ("SoftI2C", I2C)):

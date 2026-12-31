@@ -17,6 +17,7 @@
     "allow-delete-project",
     "allow-import-sketch",
     "allow-import-shared",
+    "allow-opened-file",
     "allow-share-warnings",
     "allow-export-shared",
     "allow-history-list",

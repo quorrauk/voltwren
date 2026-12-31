@@ -27,6 +27,9 @@ int distance() {
   return pulseIn(ECHO, HIGH, 40000) * 10 / 58;  // mm
 }
 
+#if ESP_ARDUINO_VERSION_MAJOR < 3
+rmt_obj_t *old;
+#endif
 // Ten colour lights, sent the way the usual libraries do it. Light n gets the bytes n, 100 + n, 200 + n.
 void strip() {
   static rmt_data_t bits[240];
@@ -38,7 +41,11 @@ void strip() {
     bits[i].level1 = 0;
     bits[i].duration1 = one ? 4 : 8;
   }
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
   rmtWrite(STRIP, bits, 240, RMT_WAIT_FOR_EVER);
+#else
+  rmtWriteBlocking(old, bits, 240);
+#endif
 }
 
 // A screen gets longer messages than a sensor does.
@@ -58,7 +65,12 @@ void setup() {
   attachInterrupt(digitalPinToInterrupt(BUTTON), onPress, FALLING);
   analogReadResolution(12);
   Wire.begin();
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
   rmtInit(STRIP, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000);
+#else
+  old = rmtInit(STRIP, RMT_TX_MODE, RMT_MEM_64);
+  rmtSetTick(old, 100);
+#endif
   analogWrite(DIMMER, 64);
   tone(BUZZER, 440);
   Serial.println("ready");

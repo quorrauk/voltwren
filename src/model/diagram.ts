@@ -23,7 +23,7 @@ export function connections(p: Part, board: Board): { label: string; to: string;
   const plus = powerPin(p, board);
   const names: Record<string, [string, string]> = {
     led: ['', 'short leg'], button: ['', 'other side'], dial: ['one outer leg', 'other outer leg'], light: ['other leg of sensor', '10 kΩ, then'], temperature: ['left leg (flat side to you)', 'right leg'],
-    distance: ['Vcc', 'Gnd'], buzzer: ['', '− leg'], servo: ['red wire', 'brown wire'], display: ['VCC', 'GND'], other: ['+', '−'],
+    distance: ['Vcc', 'Gnd'], buzzer: ['', '− leg'], servo: ['red wire', 'brown wire'], display: ['VCC', 'GND'], oled: ['VCC', 'GND'], motion: ['VCC', 'GND'], strip: ['5V', 'GND'], other: ['+', '−'],
   };
   const [up, down] = names[p.kind] ?? ['+', '−'];
   if (plus) list.push({ label: up, to: plus, via: undefined });
