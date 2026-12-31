@@ -308,8 +308,12 @@ mod tests {
     use super::*;
     use crate::projects::tests::{sample, sandbox};
 
+    /// This computer has one backup key, so tests that set up backups take turns.
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn full_round_trip() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let (d, p) = sandbox();
         let mut a = sample(&p);
         a.files.insert("main.ino".into(), "// very secret invention".into());
@@ -344,6 +348,7 @@ mod tests {
 
     #[test]
     fn only_changed_projects_and_a_whole_new_computer() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let (d, p) = sandbox();
         let mut a = sample(&p);
         set_up(&p, "four random words here").unwrap();
