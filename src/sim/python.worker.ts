@@ -1,7 +1,8 @@
 // Runs one MicroPython program, cut off from files, the network and the app.
-import { Lcd } from './lcd';
+import { colours, show, Wires } from './devices';
+import { MOVED } from './memory';
 import { preparePython, testPython, type Loader } from './python';
-import type { Step } from './types';
+import type { Shown, Step } from './types';
 
 export type PyStart =
   | { t: 'start'; mjs: string; wasm: string; boardPy: string; files: Record<string, string>; memory: SharedArrayBuffer }
@@ -24,19 +25,18 @@ async function start(d: PyStart) {
   if (d.t === 'test') return post({ t: 'tested', run: await testPython(base, d.steps, d.ms, lockDown) });
 
   const mem = new Int32Array(d.memory);
-  const lcd = new Lcd();
-  const began = performance.now();
-  let lines: string[] = [], dropped = 0, lastFlush = 0, lastShown = '';
+  const wires = new Wires();
+  let strips: Shown['strips'] = {};
+  let last: Shown | null = null;
+  let began = performance.now();
+  let lines: string[] = [], dropped = 0, lastFlush = 0;
   const flush = () => {
     if (lines.length || dropped) post({ t: 'out', text: lines.map((l) => l + '\n').join('') + (dropped ? `(${dropped} lines skipped: the program prints too fast)\n` : ''), ms: performance.now() - began });
     lines = [];
     dropped = 0;
     lastFlush = performance.now();
-    const now = lcd.lines();
-    if (now.join() !== lastShown) {
-      lastShown = now.join();
-      post({ t: 'display', lines: now });
-    }
+    const now = show(wires, strips);
+    if (now.display!.join() !== last?.display!.join() || now.oled !== last?.oled || now.strips !== last?.strips) post({ t: 'shown', shown: (last = now) });
   };
   const run = await preparePython(
     { ...base, out: (l) => { if (lines.length < 500) lines.push(String(l).slice(0, 2000)); else dropped++; if (performance.now() - lastFlush > 50) flush(); } },
@@ -46,7 +46,15 @@ async function start(d: PyStart) {
       sleep: (ms) => { flush(); if (ms > 0) Atomics.wait(mem, 0, 0, ms); },
       wait: (m, slot, was) => { flush(); Atomics.wait(m, slot, was, 200); },
     },
-    { pin: (n, level, freq, duty) => post({ t: 'pin', n, level, freq, duty }), show: (b) => lcd.write(b) },
+    wires,
+    { pin: (n, level, freq, duty) => post({ t: 'pin', n, level, freq, duty }), strip: (n, b) => void (strips = { ...strips, [n]: colours(b, b.length / 3) }),
+      stop: (line, values) => {
+        const was = Atomics.load(mem, MOVED), at = performance.now();
+        flush();
+        post({ t: 'at', line, values });
+        Atomics.wait(mem, MOVED, was);
+        began += performance.now() - at; // the program's clock stands still while it waits
+      } },
     lockDown,
   );
   post({ t: 'started' });

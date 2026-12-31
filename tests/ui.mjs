@@ -90,8 +90,51 @@ await write('void setup() {\npinMode(13, OUTPUT);   \n      if (true) {\ndelay(1
 await page.keyboard.press('Alt+Shift+F');
 check('the code can be tidied', await until(async () => (await page.evaluate(() => [...window.fake.projects.values()].at(-1).files['main.ino'])) === 'void setup() {\n  pinMode(13, OUTPUT);\n  if (true) {\n    delay(1);\n  }\n}\nvoid loop() {}\n'), await code().innerText());
 await page.evaluate(() => { window.print = () => (window.printed = document.querySelector('.paper')?.textContent); });
-await page.locator('.menu summary').click(); await button('Print…').click();
+await page.locator('.menu summary').click(); await button('Print the code…').click();
 check('the code can be printed', await until(async () => /main\.ino.*pinMode/s.test(await page.evaluate(() => window.printed ?? ''))));
+await home();
+
+// Colour strips, the OLED and tilt, in the real simulator.
+for (const [title, name, id] of [['Rainbow light strip', 'sample-rainbow', 'strip-lights'], ['Light meter on a small screen', 'sample-oled', 'oled'], ['Spirit level with lights', 'sample-level', 'strip-lights']]) {
+  await steer({ hex: { '*': await hexOf(name) } });
+  await lesson('Samples', title);
+  await button('Run').click();
+  await tab('Bench');
+  const lit = () => page.locator(`canvas.${id}`).evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && Math.max(d[i], d[i + 1], d[i + 2]) > 110) n++; return n; });
+  check(`${title} draws on the bench`, await until(async () => (await lit()) > 50), String(await lit()));
+  if (id === 'strip-lights') check(`${title} says how many lights are on`, /[1-9] of \d lights on/.test(await page.locator('.bench').textContent()));
+  if (name === 'sample-level') {
+    await page.getByLabel('Tilt right').fill('50');
+    check('tilting the sensor changes what the program reads', await until(async () => /side:7\.\d/.test(await log())), (await log()).slice(-80));
+  }
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+  await button('Stop').click();
+  await home();
+}
+
+// The newer boards, and a board that differs from the project.
+await button('New project').click();
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/new.png` });
+await page.getByLabel('Name', { exact: true }).fill('Freenove');
+await page.getByLabel('Arduino Uno', { exact: false }).first().check();
+await button('Make it').click(); await page.waitForSelector('.cm-content');
+await steer({ plugged: [{ name: 'COM5', label: 'UNO WiFi R4', likely: 'unor4' }] });
+check('it offers to change to the board that is plugged in', await until(async () => (await page.locator('.offer').count()) === 1, 8000));
+await page.locator('.offer button').click();
+check('and changes in one click', await until(async () => /Uno R4 WiFi, Arduino/.test(await page.locator('.title').textContent())));
+await steer({ plugged: null });
+await write('void setup() {\n  Serial.begin(9600);\n}\nvoid loop() {}\n');
+check('the serial speed follows the code', await until(async () => (await page.getByLabel('Speed').inputValue()) === '9600'));
+await page.getByLabel('Speed').selectOption('57600');
+check('a speed you pick stays', (await page.getByLabel('Speed').inputValue()) === '57600');
+await button('Dark theme').click();
+check('one click makes it dark', await until(async () => (await page.evaluate(() => document.documentElement.dataset.theme)) === 'dark'));
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dark.png` });
+await button('Light theme').click();
+check('and one click makes it light', await until(async () => (await page.evaluate(() => document.documentElement.dataset.theme)) === 'light'));
+await steer({ opened: { meta: { name: 'From Sparkbench', board: 'xiao', lang: 'cpp', libs: [], maybePatent: false, lesson: null }, wiring: { parts: [] }, files: { 'main.ino': 'void setup() {}\nvoid loop() {}\n' } } });
+await page.evaluate(() => window.fileOpened());
+check('a project file opened from Windows appears', await until(async () => /From Sparkbench/.test(await page.locator('.title').textContent())));
 await home();
 
 // Fix the Bug, in Python, with real changes to the code.

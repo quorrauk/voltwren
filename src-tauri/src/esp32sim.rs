@@ -56,7 +56,7 @@ impl Esp32Sim {
         let events = on.clone();
         std::thread::spawn(move || {
             for l in BufReader::new(err).lines().map_while(Result::ok) {
-                if l.starts_with('{') && l.len() < 500 {
+                if l.starts_with('{') && l.len() < 5000 {
                     events("event", l);
                 }
             }

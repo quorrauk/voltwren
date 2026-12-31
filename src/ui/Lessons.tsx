@@ -22,7 +22,7 @@ export function Lessons({ set }: { set: Lesson['set'] }) {
       <p>{got} of {all.length} finished.</p>
       {(['cpp', 'python'] as const).map((lang) => (
         <section key={lang}>
-          <h2>{lang === 'cpp' ? 'Arduino C++ on an Uno' : 'MicroPython on an ESP32'}</h2>
+          <h2>{lang === 'cpp' ? 'Arduino C++ on an Uno (R3 or R4)' : 'MicroPython on an ESP32'}</h2>
           <ul class="list lessons">
             {all.filter((l) => l.lang === lang).map((l) => (
               <li key={l.id}>

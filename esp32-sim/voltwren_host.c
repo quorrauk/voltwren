@@ -15,7 +15,9 @@
  * one JSON object per line:
  *   {"e":"pin","gpio":2,"v":1}   {"e":"dir","gpio":2,"out":1}
  *   {"e":"pwm","gpio":2,"freq":5000,"duty":0.5}
- *   {"e":"i2cw","addr":60,"b":174}   {"e":"error","msg":"..."}
+ *   {"e":"i2cw","addr":60,"start":1,"hex":"00ae"}   bytes sent to one I2C device
+ *   {"e":"leds","gpio":4,"hex":"ff0000"}            bytes sent to a colour LED strip
+ *   {"e":"error","msg":"..."}
  */
 #include "qemu/osdep.h"
 #include "qemu-main.h"
@@ -111,6 +113,34 @@ static void emit(const char *fmt, ...)
     va_end(ap);
 }
 
+static void emit_hex(const char *head, const uint8_t *b, int n)
+{
+    g_autoptr(GString) hex = g_string_sized_new(n * 2);
+    for (int i = 0; i < n; i++) {
+        g_string_append_printf(hex, "%02x", b[i]);
+    }
+    emit("%s\"hex\":\"%s\"}", head, hex->str);
+}
+
+/* What the ESP32 is writing to an I2C device, sent on in pieces. Guarded by dev_lock. */
+static struct {
+    int addr, n;
+    bool start;
+    uint8_t b[64];
+} wire;
+
+static void wire_flush(void)
+{
+    if (wire.n) {
+        char head[64];
+        snprintf(head, sizeof(head), "{\"e\":\"i2cw\",\"addr\":%d,\"start\":%d,",
+                 wire.addr, wire.start);
+        emit_hex(head, wire.b, wire.n);
+    }
+    wire.n = 0;
+    wire.start = false;
+}
+
 static void on_pin(int pin, int value)
 {
     int gpio = pin - 1;
@@ -145,7 +175,14 @@ static int on_i2c(const uint8_t id, const uint8_t addr, const uint16_t event)
     } else {
         switch (event & 0xff) {
         case I2C_START_SEND:
+            wire_flush();
+            wire.addr = a;
+            wire.start = true;
             dev[a].want_ptr = true;
+            break;
+        case I2C_START_RECV:
+        case I2C_FINISH:
+            wire_flush();
             break;
         case I2C_NACK + 1: { /* the ESP32 wrote a byte */
             uint8_t b = event >> 8;
@@ -155,7 +192,10 @@ static int on_i2c(const uint8_t id, const uint8_t addr, const uint16_t event)
             } else {
                 dev[a].reg[dev[a].ptr++] = b;
             }
-            emit("{\"e\":\"i2cw\",\"addr\":%d,\"b\":%d}", a, b);
+            wire.b[wire.n++] = b;
+            if (wire.n == sizeof(wire.b)) {
+                wire_flush();
+            }
             break;
         }
         case I2C_NACK + 2: /* the ESP32 reads a byte */
@@ -179,15 +219,67 @@ static void on_uart(const uint8_t id, const uint8_t value)
         }
     }
 }
-static void on_rmt(const uint8_t c, const uint32_t cfg, const uint32_t v) { }
 
-/* Reports fading lights and sounds: which pin carries which PWM channel. */
+/* Colour LED strips. The ESP32 sends each bit as one long and one short pulse. */
+#define LED_BYTES 1024
+static struct {
+    uint8_t b[LED_BYTES];
+    int bits;
+    int64_t sim_ns, real_us;
+} leds[8];
+static GMutex leds_lock;
+
+static void leds_flush(int c)
+{
+    const uint32_t *out_sel = qemu_picsimlab_get_internals(2);
+    int n = leds[c].bits / 8;
+    leds[c].bits = 0;
+    for (int g = 0; n && g < GPIOS; g++) {
+        if (pinmap[g + 1] >= 0 && (int)(out_sel[g] & 0x1ff) == 87 + c) { /* 87-94 are the RMT channels */
+            char head[48];
+            snprintf(head, sizeof(head), "{\"e\":\"leds\",\"gpio\":%d,", g);
+            emit_hex(head, leds[c].b, n);
+        }
+    }
+}
+
+static void on_rmt(const uint8_t c, const uint32_t cfg, const uint32_t v)
+{
+    int high = v & 0x7fff, low = (v >> 16) & 0x7fff;
+    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    if (c >= 8 || !(v & 0x8000) || (v >> 31) || !high || !low) {
+        return;
+    }
+    g_mutex_lock(&leds_lock);
+    if (now - leds[c].sim_ns > 2000000) { /* a pause starts the strip again */
+        leds_flush(c);
+    }
+    if (leds[c].bits < LED_BYTES * 8) {
+        int i = leds[c].bits++;
+        if (i % 8 == 0) {
+            leds[c].b[i / 8] = 0;
+        }
+        leds[c].b[i / 8] |= (high > low) << (7 - i % 8);
+    }
+    leds[c].sim_ns = now;
+    leds[c].real_us = g_get_monotonic_time();
+    g_mutex_unlock(&leds_lock);
+}
+
+/* Reports finished LED strip messages, fading lights and sounds: which pin carries which PWM channel. */
 static void *pwm_thread(void *arg)
 {
     static uint32_t was_freq[GPIOS];
     static float was_duty[GPIOS];
     for (;;) {
         g_usleep(10000);
+        g_mutex_lock(&leds_lock);
+        for (int c = 0; c < 8; c++) {
+            if (leds[c].bits && g_get_monotonic_time() - leds[c].real_us > 5000) {
+                leds_flush(c);
+            }
+        }
+        g_mutex_unlock(&leds_lock);
         const uint32_t *out_sel = qemu_picsimlab_get_internals(2);
         const uint32_t *conf0 = qemu_picsimlab_get_internals(4);
         const uint32_t *hz = qemu_picsimlab_get_internals(5);

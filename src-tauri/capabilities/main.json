@@ -17,6 +17,7 @@
     "allow-delete-project",
     "allow-import-sketch",
     "allow-import-shared",
+    "allow-opened-file",
     "allow-share-warnings",
     "allow-export-shared",
     "allow-history-list",
@@ -51,6 +52,11 @@
     "allow-monitor-open",
     "allow-monitor-close",
     "allow-monitor-send",
-    "allow-monitor-window"
+    "allow-monitor-window",
+    "allow-open-terminal",
+    "allow-wireless-ready",
+    "allow-upload-wireless",
+    "allow-import-parts",
+    "allow-own-parts"
   ]
 }

@@ -1,13 +1,13 @@
 {
   "name": "voltwren",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "test:ui": "vite build --mode test --outDir dist-test --logLevel warn && node tests/ui.mjs"
+    "test:ui": "vite build --mode test --outDir dist-test --logLevel warn && node tests/ui.mjs && node tests/ui-tools.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",

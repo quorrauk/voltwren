@@ -1,5 +1,6 @@
 import { BOARDS } from './boards';
 import { kindOf, powerPin } from './parts';
+import { ledOhms, ohmsText } from './sums';
 import type { Board, Part, Wiring } from './types';
 
 export interface Wire {
@@ -19,11 +20,11 @@ export interface Diagram { width: number; height: number; board: { x: number; y:
 /** Each connection a part needs: its own terminal, the board pin, and any resistor on the way. */
 export function connections(p: Part, board: Board): { label: string; to: string; via?: string }[] {
   const k = kindOf(p.kind);
-  const list = k.terminals.filter((t) => p.pins[t.key]).map((t) => ({ label: t.label, to: p.pins[t.key]!, via: p.kind === 'led' && p.options?.resistor !== 'no' ? '220 Ω' : undefined }));
+  const list = k.terminals.filter((t) => p.pins[t.key]).map((t) => ({ label: t.label, to: p.pins[t.key]!, via: p.kind === 'led' && ledOhms(p) ? ohmsText(ledOhms(p)) : undefined }));
   const plus = powerPin(p, board);
   const names: Record<string, [string, string]> = {
     led: ['', 'short leg'], button: ['', 'other side'], dial: ['one outer leg', 'other outer leg'], light: ['other leg of sensor', '10 kΩ, then'], temperature: ['left leg (flat side to you)', 'right leg'],
-    distance: ['Vcc', 'Gnd'], buzzer: ['', '− leg'], servo: ['red wire', 'brown wire'], display: ['VCC', 'GND'], other: ['+', '−'],
+    distance: ['Vcc', 'Gnd'], buzzer: ['', '− leg'], servo: ['red wire', 'brown wire'], display: ['VCC', 'GND'], oled: ['VCC', 'GND'], motion: ['VCC', 'GND'], strip: ['5V', 'GND'], other: ['+', '−'],
   };
   const [up, down] = names[p.kind] ?? ['+', '−'];
   if (plus) list.push({ label: up, to: plus, via: undefined });

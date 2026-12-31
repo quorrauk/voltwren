@@ -1,4 +1,4 @@
-import { angleAt, goal, near, pinAt, readings, switches } from './goals';
+import { angleAt, colourAt, dotsLit, goal, near, pinAt, readings, switches } from './goals';
 import { P } from './learn';
 import type { Lesson } from './types';
 
@@ -244,6 +244,158 @@ while True:
     goals: [
       goal('The lamp is off in a bright room', (r) => pinAt(r, 900, 5).duty === 0),
       goal('It gets brighter as the room gets darker', (r) => pinAt(r, 1900, 5).duty > 0.3 && pinAt(r, 2900, 5).duty > 0.95),
+    ],
+  },
+  {
+    id: 'sample-rainbow', set: 'sample', title: 'Rainbow light strip', board: 'uno', lang: 'cpp', libs: ['adafruit/Adafruit NeoPixel@1.15.6'],
+    intro: 'A rainbow that slides along a strip of colour lights. The dial sets how bright it is. The same code works for a ring or a panel.',
+    parts: [P('strip', 'strip', 'Light strip', '6', { lights: '8' }), P('dial', 'dial', 'Dial', 'A0')],
+    code: `
+#include <Adafruit_NeoPixel.h>                        ~ Brings in the library for colour strips.
+
+const int STRIP = 6;                                  ~ The strip's DIN wire is on pin 6.
+const int LIGHTS = 8;                                 ~ How many lights are on your strip.
+
+Adafruit_NeoPixel strip(LIGHTS, STRIP);               ~ Makes one strip, with that many lights, on that pin.
+long start = 0;                                       ~ Where the rainbow begins. It grows, so the rainbow slides.
+
+void setup() {
+  strip.begin();                                      ~ Gets the pin ready.
+}
+
+void loop() {
+  int dial = analogRead(A0);                          ~ The dial, 0 to 1023.
+  strip.setBrightness(map(dial, 0, 1023, 0, 100));    ~ 255 is full brightness. 100 is plenty, and it saves power.
+  strip.rainbow(start);                               ~ Works out a rainbow colour for every light.
+  strip.show();                                       ~ Sends the colours. Nothing changes on the strip until you do this.
+  start = start + 512;                                ~ Moves the rainbow along a little. 65536 is once round all the colours.
+  delay(20);
+}
+`,
+    acts: [{ ms: 0, set: { dial: 100 } }, { ms: 1500, set: { dial: 0 } }], ms: 2000,
+    goals: [
+      goal('The lights are different colours', (r) => colourAt(r, 1000, 6, 0).join() !== colourAt(r, 1000, 6, 4).join() && [0, 4].every((n) => colourAt(r, 1000, 6, n).some((c) => c > 20))),
+      goal('The rainbow moves', (r) => colourAt(r, 500, 6, 0).join() !== colourAt(r, 1000, 6, 0).join()),
+      goal('Turning the dial right down makes it dark', (r) => colourAt(r, 1900, 6, 0).every((c) => c < 3)),
+    ],
+    tryThis: ['Make the whole strip red: strip.fill(strip.Color(255, 0, 0)); in place of strip.rainbow(start);', 'Change 512 to 2048 for a faster rainbow.'],
+  },
+  {
+    id: 'sample-oled', set: 'sample', title: 'Light meter on a small screen', board: 'uno', lang: 'cpp', libs: ['adafruit/Adafruit SSD1306@2.5.18'],
+    intro: 'Shows how bright the room is, with a number and a bar, on a sharp little OLED screen.',
+    parts: [P('oled', 'oled', 'OLED screen', { sda: 'A4', scl: 'A5' }, { power: '5' }), P('light', 'light', 'Light sensor', 'A0')],
+    code: `
+#include <Adafruit_SSD1306.h>                         ~ Brings in the library for this kind of screen.
+
+Adafruit_SSD1306 screen(128, 64);                     ~ One screen, 128 dots across and 64 down.
+
+void setup() {
+  screen.begin(SSD1306_SWITCHCAPVCC, 0x3C);           ~ Wakes the screen. 0x3C is its address. A few screens use 0x3D.
+  screen.setTextColor(SSD1306_WHITE);                 ~ Lit dots on a dark background.
+}
+
+void loop() {
+  int light = analogRead(A0);                         ~ 0 in the dark, 1023 in bright light.
+  int percent = map(light, 0, 1023, 0, 100);          ~ Turns that into 0 to 100.
+  screen.clearDisplay();                              ~ Rubs out the old picture.
+  screen.setTextSize(1);                              ~ Small letters.
+  screen.setCursor(0, 0);                             ~ Starts at the top left: 0 across, 0 down.
+  screen.print("Room light");
+  screen.setTextSize(3);                              ~ Three times bigger.
+  screen.setCursor(0, 16);
+  screen.print(percent);
+  screen.print("%");
+  screen.drawRect(0, 50, 128, 14, SSD1306_WHITE);     ~ An empty box: across, down, width, height.
+  screen.fillRect(0, 50, percent * 128L / 100, 14, SSD1306_WHITE);  ~ A filled box that grows with the light. The L lets the sum go past 32767.
+  screen.display();                                   ~ Sends the picture. Nothing shows until you do this.
+  delay(100);
+}
+`,
+    acts: [{ ms: 0, set: { light: 20 } }, { ms: 1500, set: { light: 90 } }], ms: 3000,
+    goals: [
+      goal('The screen shows some writing', (r) => dotsLit(r, 1400, [0, 60], [0, 8]) > 50),
+      goal('The bar is short in dim light', (r) => near(dotsLit(r, 1400, [2, 126], [56, 57]), 23, 4)),
+      goal('The bar is long in bright light', (r) => near(dotsLit(r, 2900, [2, 126], [56, 57]), 112, 4)),
+    ],
+    tryThis: ['Draw a circle: screen.drawCircle(110, 24, 12, SSD1306_WHITE);'],
+  },
+  {
+    id: 'sample-level', set: 'sample', title: 'Spirit level with lights', board: 'uno', lang: 'cpp', libs: ['adafruit/Adafruit NeoPixel@1.15.6', 'adafruit/Adafruit MPU6050@2.2.9'],
+    intro: 'Tilt the motion sensor and a light slides along the strip, like the bubble in a spirit level. It turns green when it is level.',
+    parts: [P('motion', 'motion', 'Motion sensor', { sda: 'A4', scl: 'A5' }, { power: '5' }), P('strip', 'strip', 'Light strip', '6', { lights: '9' })],
+    code: `
+#include <Adafruit_MPU6050.h>                         ~ Brings in the library for the motion sensor.
+#include <Adafruit_NeoPixel.h>                        ~ And the one for the strip.
+
+Adafruit_MPU6050 sensor;                              ~ One motion sensor.
+Adafruit_NeoPixel strip(9, 6);                        ~ 9 lights, on pin 6. An odd number has a middle.
+
+void setup() {
+  Serial.begin(115200);
+  strip.begin();
+  if (!sensor.begin()) {                              ~ The ! means "not". Did the sensor fail to answer?
+    Serial.println("No sensor. Check its wires.");
+    while (true) {                                    ~ Then stop here for good.
+      delay(100);
+    }
+  }
+}
+
+void loop() {
+  sensors_event_t push, turn, heat;                   ~ Three boxes for the readings: pushes, turning and temperature.
+  sensor.getEvent(&push, &turn, &heat);               ~ Fills all three. The & lets the library write into your boxes.
+  float side = push.acceleration.y;                   ~ How much of gravity's pull points sideways. 0 is level. 9.8 is on its side.
+  Serial.print("side:");
+  Serial.println(side);
+  int spot = 4 + round(side);                         ~ The middle light is number 4. Tilting moves the spot.
+  spot = constrain(spot, 0, 8);                       ~ Stops it falling off either end.
+  strip.clear();                                      ~ All lights off...
+  if (spot == 4) {
+    strip.setPixelColor(spot, 0, 60, 0);              ~ ...then one on: red, green, blue. This is green.
+  } else {
+    strip.setPixelColor(spot, 60, 20, 0);             ~ And this is orange.
+  }
+  strip.show();
+  delay(20);
+}
+`,
+    acts: [{ ms: 0, set: { motion: 0, 'motion/side': 0 } }, { ms: 1000, set: { 'motion/side': 12 } }, { ms: 2000, set: { 'motion/side': -50 } }], ms: 3000,
+    goals: [
+      goal('The middle light is green when it is level', (r) => colourAt(r, 900, 6, 4).join() === '0,60,0'),
+      goal('Tilting right moves the light', (r) => colourAt(r, 1900, 6, 6).join() === '60,20,0' && !colourAt(r, 1900, 6, 4).some(Boolean)),
+      goal('Tilting a long way left stops at the end', (r) => colourAt(r, 2900, 6, 0).join() === '60,20,0'),
+    ],
+  },
+  {
+    id: 'sample-chaser-py', set: 'sample', title: 'Chasing lights in Python', board: 'esp32', lang: 'python',
+    intro: 'One light runs up and down a colour strip and leaves a tail, in MicroPython.',
+    parts: [P('strip', 'strip', 'Light strip', '5', { lights: '8' })],
+    code: `
+from machine import Pin
+from neopixel import NeoPixel                         ~ The tool for colour strips. It is built in to MicroPython.
+from time import sleep_ms
+
+LIGHTS = 8
+strip = NeoPixel(Pin(5), LIGHTS)                      ~ The strip's DIN wire is on pin 5.
+spot = 0                                              ~ Which light is lit. The first one is number 0.
+step = 1                                              ~ Which way it moves: 1 is forwards, -1 is back.
+
+while True:
+    for n in range(LIGHTS):                           ~ For every light...
+        red, green, blue = strip[n]                   ~ ...read its colour...
+        strip[n] = (red // 3, green // 3, blue // 3)  ~ ...and dim it to a third. This makes the tail.
+    strip[spot] = (0, 80, 120)                        ~ Lights the new spot in blue-green.
+    strip.write()                                     ~ Sends the colours to the strip.
+    spot = spot + step
+    if spot == 0 or spot == LIGHTS - 1:               ~ At either end...
+        step = -step                                  ~ ...turn round.
+    sleep_ms(80)
+`,
+    acts: [], ms: 1500,
+    goals: [
+      goal('The light starts at one end', (r) => colourAt(r, 50, 5, 0).join() === '0,80,120'),
+      goal('It leaves a tail', (r) => colourAt(r, 280, 5, 2).join() === '0,26,40' && colourAt(r, 280, 5, 3).join() === '0,80,120'),
+      goal('It turns round at the far end', (r) => r.samples.some((s) => s.ms > 700 && s.strips[5]?.[6 * 3 + 2] === 120)),
     ],
   },
 ];

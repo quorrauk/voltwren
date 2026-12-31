@@ -21,7 +21,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-avr avr-libc arduino-core-avr
-      - run: mkdir -p /tmp/servo && curl -fsSL https://codeload.github.com/arduino-libraries/Servo/tar.gz/refs/tags/1.2.2 | tar xz -C /tmp/servo
+      - run: sh tests/libraries.sh
       - run: npx tsc --noEmit
       - name: Compile and run every lesson, and test the checks
         run: npm test
@@ -79,10 +79,10 @@ jobs:
   use:
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: { check: [screens, uno, esp32, folder-with-space] }
+      matrix: { check: [screens, uno, esp32, unor4, xiao, c3, parts, step, wireless, folder-with-space] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -103,7 +103,7 @@ jobs:
           Start-Sleep 2
           node tests/app.mjs
       - name: Build a project with nothing else installed, and simulate it
-        if: matrix.check == 'uno' || matrix.check == 'esp32'
+        if: matrix.check != 'screens' && matrix.check != 'folder-with-space'
         run: |
           New-Item projects -ItemType Directory | Out-Null
           Compress-Archive "tests/projects/${{ matrix.check }}/*" projects/one.zip

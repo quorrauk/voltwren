@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { asking, attempt, page, project, say, show, toast, type Page } from '../state';
+import { asking, attempt, boardName, checkBoard, isDark, page, plugged, project, say, show, swapColours, toast, type Page } from '../state';
 import { core } from '../bridge';
 import { Badges } from './Badges';
 import { HelpPage } from './Help';
@@ -15,12 +15,19 @@ export function App() {
   const p = page.value;
   return (
     <>
+      {plugged.value && !asking.value && (
+        <div class="plugged" role="status">
+          <p><b>Something was plugged in on {plugged.value.name}.</b> {plugged.value.likely ? `It looks like an ${boardName(plugged.value.likely)}.` : `Windows calls it "${plugged.value.label}".`}</p>
+          <div class="row"><button class="go" onClick={() => void checkBoard(plugged.value!.name)}>Check it works</button><button onClick={() => (plugged.value = null)}>Not now</button></div>
+        </div>
+      )}
       {p === 'project' && project.value ? <Workspace /> : (
         <div class="shell">
           <nav class="side" aria-label="Main">
             <p class="brand">Voltwren</p>
             {PAGES.map(([id, name]) => <button key={id} aria-current={p === id ? 'page' : undefined} onClick={() => (page.value = id)}>{name}</button>)}
             {project.value && <button class="back" onClick={() => (page.value = 'project')}>Back to {project.value.meta.name}</button>}
+            <ColourSwitch />
           </nav>
           <main>
             {p === 'learn' || p === 'samples' || p === 'bugs' ? <Lessons key={p} set={p === 'learn' ? 'learn' : p === 'samples' ? 'sample' : 'bug'} />
@@ -33,6 +40,9 @@ export function App() {
     </>
   );
 }
+
+/** Swaps between light and dark. Settings can also follow Windows. */
+export const ColourSwitch = () => <button class="colours" onClick={swapColours}><span aria-hidden="true">{isDark.value ? '☀' : '☾'}</span> {isDark.value ? 'Light theme' : 'Dark theme'}</button>;
 
 function AskBox() {
   const a = asking.value;

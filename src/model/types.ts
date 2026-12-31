@@ -1,4 +1,4 @@
-export type Board = 'uno' | 'esp32';
+export type Board = 'uno' | 'unor4' | 'esp32' | 'xiao' | 'c3';
 export type Lang = 'cpp' | 'python';
 
 /** Matches the core's `Meta`. The core refuses a project with any other setting in it. */

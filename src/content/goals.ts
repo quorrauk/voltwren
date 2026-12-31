@@ -21,6 +21,18 @@ export function longestOn(r: Run, n: number): number {
 }
 export const duties = (r: Run, n: number) => r.samples.map((s) => s.pins[n]?.duty ?? 0);
 export const readings = (r: Run, name: string) => [...r.serial.matchAll(new RegExp(`(?:^|,)\\s*${name}:\\s*(-?[\\d.]+)`, 'gm'))].map((m) => Number(m[1]));
+/** The colour of one light on a strip at a time: red, green, blue. */
+export const colourAt = (r: Run, ms: number, pin: number, light: number): number[] => {
+  const s = r.samples[Math.min(r.samples.length, Math.max(1, Math.round(ms / 10))) - 1]?.strips[pin];
+  return s ? [...s.subarray(light * 3, light * 3 + 3)] : [0, 0, 0];
+};
+/** How many dots are lit in part of the OLED screen. */
+export const dotsLit = (r: Run, ms: number, x: [number, number], y: [number, number]) => {
+  const d = r.samples[Math.min(r.samples.length, Math.max(1, Math.round(ms / 10))) - 1]?.oled;
+  let n = 0;
+  for (let j = y[0]; d && j < y[1]; j++) for (let i = x[0]; i < x[1]; i++) n += d[j * 128 + i]!;
+  return n;
+};
 export const near = (a: number, b: number, by: number) => Math.abs(a - b) <= by;
 export const angleAt = (r: Run, ms: number, n: number) => {
   const p = pinAt(r, ms, n);

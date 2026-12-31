@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { core, sentence } from '../bridge';
-import { attempt, boardLine, closeLine, findPorts, heard, openLine, port, ports, running, say, serial, status, typeIn } from '../state';
+import { SPEEDS } from '../model/code';
+import { attempt, boardLine, closeLine, findPorts, heard, openLine, pickedSpeed, port, ports, running, say, serial, speed, status, typeIn } from '../state';
 
-const BAUDS = [9600, 19200, 38400, 57600, 115200, 230400];
+
+/** At the wrong speed, most letters come out as nonsense. */
+const garbled = (t: string) => {
+  const end = t.slice(-200);
+  return end.length > 20 && end.split('\ufffd').length - 1 > end.length / 5;
+};
 
 export function SerialPane({ own = false }: { own?: boolean }) {
   const [paused, setPaused] = useState<string | null>(null);
-  const [baud, setBaud] = useState(115200);
+  const baud = speed.value;
   const [line, setLine] = useState('');
   const box = useRef<HTMLPreElement>(null);
   const stick = useRef(true);
@@ -20,12 +26,13 @@ export function SerialPane({ own = false }: { own?: boolean }) {
           boardLine.value ? <button onClick={() => void closeLine()}>Disconnect</button> : <button disabled={running.value !== 'no'} onClick={() => void openLine(baud)}>Listen to the board</button>
         )}
         {own && (boardLine.value ? <button onClick={() => void closeLine()}>Disconnect</button> : <button class="go" onClick={() => void openLine(baud)}>Connect</button>)}
-        <label>Speed <select value={baud} onChange={(e) => { const b = Number(e.currentTarget.value); setBaud(b); if (boardLine.value) void openLine(b); }}>{BAUDS.map((b) => <option key={b}>{b}</option>)}</select></label>
+        <label>Speed <select value={baud} onChange={(e) => { const b = Number(e.currentTarget.value); pickedSpeed.value = b; if (boardLine.value) void openLine(b); }}>{SPEEDS.map((b) => <option key={b}>{b}</option>)}</select></label>
         <button aria-pressed={paused !== null} onClick={() => setPaused(paused === null ? serial.value : null)}>{paused === null ? 'Pause' : 'Carry on'}</button>
         <button onClick={() => { serial.value = ''; if (paused !== null) setPaused(''); }}>Clear</button>
         <button disabled={!text} onClick={() => navigator.clipboard.writeText(text).then(() => say('Copied.'), () => say('Windows did not allow the copy.'))}>Copy all</button>
         {!own && running.value !== 'running' && <button onClick={async () => { await closeLine(); await attempt('The window did not open', core.monitorWindow); }}>Own window</button>}
       </div>
+      {boardLine.value && garbled(text) && <p class="bad">This text is scrambled. The speed here must match the number in Serial.begin() in your program.</p>}
       <pre class="log" ref={box} tabIndex={0} aria-label="Serial monitor" onKeyDown={(e) => {
         // Ctrl+A picks this text, not the whole window.
         if (e.key.toLowerCase() !== 'a' || !(e.ctrlKey || e.metaKey)) return;

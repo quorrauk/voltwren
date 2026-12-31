@@ -58,7 +58,7 @@ jobs:
           strip dist/voltwren-esp32-sim.exe; du -sh dist; ls dist
           # The licence asks us to give the source with the program.
           mkdir dist/source && cp qemu/COPYING dist/COPYING.txt && cp -r esp32-sim/voltwren_host.c esp32-sim/build.sh dist/source/
-          echo "Built from https://github.com/lcgamboa/qemu at commit $QEMU_REF, with system/main.c replaced by voltwren_host.c. Build it with build.sh." > dist/source/README.txt
+          echo "Built from https://github.com/lcgamboa/qemu at commit $QEMU_REF, with system/main.c replaced by voltwren_host.c and the small changes that build.sh makes. Build it with build.sh." > dist/source/README.txt
           pacman -Q | grep ucrt-x86_64 > dist/source/library-versions.txt
       - name: Store the program
         shell: pwsh

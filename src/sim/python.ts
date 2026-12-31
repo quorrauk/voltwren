@@ -1,7 +1,7 @@
 // Runs a MicroPython program. Used by the worker, and directly by the tests.
-import { Lcd } from './lcd';
+import { colours, show, Wires } from './devices';
 import { boardModule, MEMORY_BYTES, writeInputs, type Clock, type Events } from './memory';
-import type { Pins, Run, Step } from './types';
+import type { Pins, Run, Shown, Step } from './types';
 
 interface Mp {
   registerJsModule(name: string, module: object): void;
@@ -19,9 +19,9 @@ export interface Setup {
 }
 
 /** Gets MicroPython ready. The returned function runs the program and gives its error, or null. */
-export async function preparePython(s: Setup, mem: Int32Array, clock: Clock, on: Events, before?: () => void): Promise<() => string | null> {
+export async function preparePython(s: Setup, mem: Int32Array, clock: Clock, wires: Wires, on: Events, before?: () => void): Promise<() => string | null> {
   const mp = await s.load({ url: s.url, heapsize: 1024 * 1024, stdout: s.out, stderr: s.out, linebuffer: true });
-  mp.registerJsModule('_voltwren', boardModule(mem, clock, on));
+  mp.registerJsModule('_voltwren', boardModule(mem, clock, wires, on));
   for (const [name, text] of Object.entries(s.files)) if (name !== 'main.py') mp.FS.writeFile('/' + name, text);
   before?.();
   mp.runPython(s.boardPy);
@@ -40,7 +40,9 @@ const OVER = 'the test run is over';
 /** Runs a program as fast as it will go, in pretend time. */
 export async function testPython(s: Omit<Setup, 'out'>, steps: Step[], totalMs: number, before?: () => void): Promise<Run> {
   const mem = new Int32Array(new SharedArrayBuffer(MEMORY_BYTES));
-  const lcd = new Lcd();
+  const wires = new Wires();
+  const strips: Shown['strips'] = {};
+  const sample = () => ({ ms, pins: structuredClone(pins), ...show(wires, { ...strips }) }) as Run['samples'][number];
   const pins: Pins = {};
   const samples: Run['samples'] = [];
   let serial = '', ms = 0, next = 0, ready = false;
@@ -53,7 +55,7 @@ export async function testPython(s: Omit<Setup, 'out'>, steps: Step[], totalMs: 
       const mark = (samples.length + 1) * 10;
       if (mark > to) break;
       ms = mark;
-      samples.push({ ms, pins: structuredClone(pins), display: lcd.lines() });
+      samples.push(sample());
       if (ms >= totalMs) throw new Error(OVER);
     }
     ms = to;
@@ -65,13 +67,13 @@ export async function testPython(s: Omit<Setup, 'out'>, steps: Step[], totalMs: 
     wait: () => advance(10),
   };
   const run = await preparePython(
-    { ...s, out: (l) => void (serial.length < 100_000 && (serial += l + '\n')) }, mem, clock,
-    { pin: (n, level, freq, duty) => void (pins[n] = { level, freq, duty }), show: (b) => lcd.write(b) }, before,
+    { ...s, out: (l) => void (serial.length < 100_000 && (serial += l + '\n')) }, mem, clock, wires,
+    { pin: (n, level, freq, duty) => void (pins[n] = { level, freq, duty }), strip: (n, b) => void (strips[n] = colours(b, b.length / 3)) }, before,
   );
   ready = true;
   advance(0);
   const error = run();
   // The program may have finished early. What it left on the pins stays there.
-  if (!error || !error.includes(OVER)) while (samples.length * 10 < totalMs) samples.push({ ms: (samples.length + 1) * 10, pins: structuredClone(pins), display: lcd.lines() });
+  if (!error || !error.includes(OVER)) while (samples.length * 10 < totalMs) samples.push({ ...sample(), ms: (samples.length + 1) * 10 });
   return { samples, serial, error: error?.includes(OVER) ? null : error };
 }

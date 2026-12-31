@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 
 const KEEP: usize = 200;
+/// How the label starts on a version that ran without trouble.
+const WORKED: &str = "Worked";
 
 #[derive(Serialize, Deserialize)]
 pub struct Snapshot {
@@ -41,7 +43,13 @@ pub fn keep(p: &Paths, slug: &str, label: &str) -> Res<()> {
     let project = projects::open(p, slug)?;
     let all = ids(p, slug)?;
     let print = &hash(&serde_json::to_vec(&project).map_err(|e| e.to_string())?)[..12];
-    if all.last().is_some_and(|l| l.ends_with(print)) {
+    if let Some(last) = all.last().filter(|l| l.ends_with(print)) {
+        // The same version again. Only the news that it works is worth writing down.
+        let was = load(p, slug, last)?;
+        if label.starts_with(WORKED) && !was.label.starts_with(WORKED) {
+            let snap = Snapshot { label: label.chars().take(80).collect(), ..was };
+            paths::write(&p.project(slug)?.join(".history").join(format!("{last}.json")), &serde_json::to_vec(&snap).map_err(|e| e.to_string())?)?;
+        }
         return Ok(());
     }
     // The number comes first, so sorting by name sorts by age.
@@ -90,6 +98,9 @@ mod tests {
         keep(&p, &a.slug, "one").unwrap();
         keep(&p, &a.slug, "same again").unwrap();
         assert_eq!(list(&p, &a.slug).unwrap().len(), 1, "no copy when nothing changed");
+        keep(&p, &a.slug, "Worked: ran").unwrap();
+        keep(&p, &a.slug, "Run").unwrap();
+        assert_eq!(list(&p, &a.slug).unwrap()[0].label, "Worked: ran", "it stays marked as a version that worked");
         a.files.insert("main.ino".into(), "broken".into());
         projects::save(&p, &a).unwrap();
         let first = list(&p, &a.slug).unwrap().pop().unwrap().id;

@@ -10,7 +10,84 @@ use std::path::Path;
 #[serde(rename_all = "lowercase")]
 pub enum Board {
     Uno,
+    /// The Uno R4 WiFi and boards like it.
+    UnoR4,
     Esp32,
+    /// The Seeed Studio XIAO ESP32-S3.
+    Xiao,
+    /// The ESP32-C3 Super Mini.
+    C3,
+}
+
+impl Board {
+    /// Runs on the Uno simulator. The rest run on the ESP32 one.
+    pub fn is_uno(self) -> bool {
+        matches!(self, Self::Uno | Self::UnoR4)
+    }
+    /// The build for the simulator. An older Uno or an original ESP32 stands in for the newer boards.
+    pub fn sim_env(self) -> &'static str {
+        match self {
+            Self::Uno | Self::UnoR4 => "uno",
+            Self::Esp32 => "esp32",
+            Self::Xiao | Self::C3 => "standin",
+        }
+    }
+    /// The build for the real board.
+    pub fn board_env(self) -> &'static str {
+        match self {
+            Self::Uno => "uno",
+            Self::UnoR4 => "unor4",
+            Self::Esp32 => "esp32",
+            Self::Xiao => "xiao",
+            Self::C3 => "c3",
+        }
+    }
+    /// The pins of a board that an original ESP32 stands in for.
+    pub fn stand_in(self) -> Option<StandIn> {
+        match self {
+            Self::Xiao => Some(StandIn { gpios: &[1, 2, 3, 4, 5, 6, 7, 8, 9, 21, 43, 44], pins_h: include_str!("../pins/xiao.h") }),
+            Self::C3 => Some(StandIn { gpios: &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21], pins_h: include_str!("../pins/c3.h") }),
+            _ => None,
+        }
+    }
+}
+
+pub struct StandIn {
+    pub gpios: &'static [u8],
+    pub pins_h: &'static str,
+}
+/// Original ESP32 pins that are free to play another board's.
+const FREE: [u8; 22] = [2, 4, 5, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33, 34, 35, 36, 39];
+
+/// Which simulator pin plays each of the board's pins.
+pub type PinMap = BTreeMap<u8, u8>;
+
+impl StandIn {
+    /// A map for when the screen has nothing special to ask for.
+    pub fn any_map(&self) -> PinMap {
+        self.gpios.iter().copied().zip(FREE).collect()
+    }
+    /// The code that makes the Arduino tools use the map. It holds numbers only, and only ones on the lists above.
+    pub fn remap_cpp(&self, map: &PinMap) -> Res<String> {
+        let mut used = std::collections::BTreeSet::new();
+        let ok = map.len() == self.gpios.len() && map.iter().all(|(k, v)| self.gpios.contains(k) && FREE.contains(v) && used.insert(v));
+        if !ok {
+            return Err("The simulator can't match those pins.".into());
+        }
+        let to: String = map.iter().map(|(k, v)| format!("    case {k}: return {v};\n")).collect();
+        let back: String = map.iter().map(|(k, v)| format!("    case {v}: return {k};\n")).collect();
+        Ok(format!(
+            "#include \"Arduino.h\"\n\nint8_t digitalPinToGPIONumber(int8_t pin) {{\n  switch (pin) {{\n{to}  }}\n  return -1;\n}}\n\n\
+             int8_t gpioNumberToDigitalPin(int8_t gpio) {{\n  switch (gpio) {{\n{back}  }}\n  return -1;\n}}\n\n\
+             // Libraries written in C look for the plain names.\n\
+             extern \"C\" {{\n\
+             int8_t voltwrenToGpio(int8_t pin) __asm__(\"digitalPinToGPIONumber\");\n\
+             int8_t voltwrenToPin(int8_t gpio) __asm__(\"gpioNumberToDigitalPin\");\n\
+             int8_t voltwrenToGpio(int8_t pin) {{ return digitalPinToGPIONumber(pin); }}\n\
+             int8_t voltwrenToPin(int8_t gpio) {{ return gpioNumberToDigitalPin(gpio); }}\n\
+             }}\n"
+        ))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -53,8 +130,8 @@ impl Meta {
         if self.name.trim().is_empty() || len > 60 || self.name.chars().any(char::is_control) {
             return Err("Give the project a name of up to 60 letters.".into());
         }
-        if self.board == Board::Uno && self.lang == Lang::Python {
-            return Err("The Arduino Uno can't run MicroPython. Pick Arduino C++, or an ESP32.".into());
+        if self.board != Board::Esp32 && self.lang == Lang::Python {
+            return Err("Voltwren can only run MicroPython on the original ESP32. Pick Arduino C++, or that board.".into());
         }
         if self.libs.len() > 30 {
             return Err("A project can use up to 30 libraries.".into());
@@ -105,18 +182,30 @@ pub fn check_files(files: &BTreeMap<String, String>, main: &str) -> Res<()> {
 /// The project's settings for PlatformIO. Voltwren always writes this and never reads it back,
 /// so a project from someone else can't slip build scripts or compiler options in.
 pub fn platformio_ini(meta: &Meta) -> String {
-    let mut s = match meta.board {
-        Board::Uno => "[env:uno]\nplatform = platformio/atmelavr@5.3.0\nboard = uno\n".to_string(),
-        Board::Esp32 => "[env:esp32]\nplatform = platformio/espressif32@9.0.0\nboard = esp32dev\n".to_string(),
+    const UNO: &str = "[env:uno]\nplatform = platformio/atmelavr@5.3.0\nboard = uno\n";
+    // PlatformIO reads board_build.variants_dir from the build folder, where Voltwren writes the pin map.
+    const STAND_IN: &str = "[env:standin]\nplatform = platformio/espressif32@9.0.0\nboard = esp32dev\n\
+        board_build.variants_dir = variants\nboard_build.variant = standin\nbuild_flags = -DBOARD_HAS_PIN_REMAP\n";
+    let envs: Vec<String> = match meta.board {
+        Board::Uno => vec![UNO.into()],
+        Board::UnoR4 => vec![UNO.into(), "[env:unor4]\nplatform = platformio/renesas-ra@1.9.0\nboard = uno_r4_wifi\n".into()],
+        Board::Esp32 => vec!["[env:esp32]\nplatform = platformio/espressif32@9.0.0\nboard = esp32dev\n".into()],
+        Board::Xiao => vec![STAND_IN.into(), "[env:xiao]\nplatform = platformio/espressif32@9.0.0\nboard = seeed_xiao_esp32s3\n".into()],
+        Board::C3 => vec![
+            STAND_IN.into(),
+            "[env:c3]\nplatform = platformio/espressif32@9.0.0\nboard = esp32-c3-devkitm-1\nboard_build.variant = nologo_esp32c3_super_mini\n\
+             build_flags = -DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1\n"
+                .into(),
+        ],
     };
-    s.push_str("framework = arduino\nmonitor_speed = 115200\n");
+    let mut rest = "framework = arduino\nmonitor_speed = 115200\n".to_string();
     if !meta.libs.is_empty() {
-        s.push_str("lib_deps =\n");
+        rest.push_str("lib_deps =\n");
         for l in &meta.libs {
-            s.push_str(&format!("  {l}\n"));
+            rest.push_str(&format!("  {l}\n"));
         }
     }
-    s
+    envs.into_iter().map(|e| e + &rest).collect::<Vec<_>>().join("\n")
 }
 
 pub fn list(p: &Paths) -> Res<Vec<serde_json::Value>> {
@@ -272,6 +361,33 @@ pub mod tests {
         let mut b = sample(&p);
         b.files.insert("../../evil.py".into(), "x".into());
         assert!(save(&p, &b).is_err());
+    }
+
+    #[test]
+    fn a_stand_in_takes_only_sensible_pins() {
+        let s = Board::Xiao.stand_in().unwrap();
+        let good = s.any_map();
+        assert!(s.remap_cpp(&good).unwrap().contains("case 43: return "));
+        for (k, v) in [(1, 6), (1, *good.values().nth(3).unwrap()), (60, 4)] {
+            let mut bad = good.clone();
+            bad.insert(k, v);
+            assert!(s.remap_cpp(&bad).is_err(), "{k} to {v}");
+        }
+        assert!(s.remap_cpp(&PinMap::new()).is_err());
+        assert!(Board::C3.stand_in().unwrap().remap_cpp(&Board::C3.stand_in().unwrap().any_map()).is_ok());
+    }
+
+    #[test]
+    fn every_board_has_its_builds() {
+        for board in [Board::Uno, Board::UnoR4, Board::Esp32, Board::Xiao, Board::C3] {
+            let meta = Meta { name: "x".into(), board, lang: Lang::Cpp, libs: vec!["a/b@1.0.0".into()], maybe_patent: false, lesson: None };
+            let ini = platformio_ini(&meta);
+            for env in [board.sim_env(), board.board_env()] {
+                assert_eq!(ini.matches(&format!("[env:{env}]")).count(), 1, "{ini}");
+            }
+            assert_eq!(ini.matches("a/b@1.0.0").count(), ini.matches("[env:").count());
+        }
+        assert_eq!(serde_json::to_string(&Board::UnoR4).unwrap(), "\"unor4\"");
     }
 
     #[test]

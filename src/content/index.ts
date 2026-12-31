@@ -34,10 +34,14 @@ export function lessonSteps(l: Lesson, wiring: Wiring): Step[] {
 export interface Marked { say: string; ok: boolean }
 export const mark = (l: Lesson, r: Run): Marked[] => l.goals.map((g) => ({ say: g.say, ok: !r.error && g.test(r) }));
 
-const BLANK: Record<`${Board}-${Lang}`, string> = {
-  'uno-cpp': 'void setup() {\n  Serial.begin(115200);\n  pinMode(LED_BUILTIN, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LED_BUILTIN, HIGH);\n  delay(500);\n  digitalWrite(LED_BUILTIN, LOW);\n  delay(500);\n}\n',
-  'esp32-cpp': 'const int LIGHT = 2;  // the blue light on most ESP32 boards\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(LIGHT, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(LIGHT, HIGH);\n  delay(500);\n  digitalWrite(LIGHT, LOW);\n  delay(500);\n}\n',
-  'esp32-python': 'from machine import Pin\nfrom time import sleep\n\nlight = Pin(2, Pin.OUT)  # the blue light on most ESP32 boards\n\nwhile True:\n    light.on()\n    sleep(0.5)\n    light.off()\n    sleep(0.5)\n',
-  'uno-python': '',
+const blink = (setUp: string, light: string, on = 'HIGH', off = 'LOW') =>
+  `${setUp}void setup() {\n  Serial.begin(115200);\n  pinMode(${light}, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(${light}, ${on});\n  delay(500);\n  digitalWrite(${light}, ${off});\n  delay(500);\n}\n`;
+const BLANK: Record<Board, string> = {
+  uno: blink('', 'LED_BUILTIN'),
+  unor4: blink('', 'LED_BUILTIN'),
+  esp32: blink('const int LIGHT = 2;  // the blue light on most ESP32 boards\n\n', 'LIGHT'),
+  xiao: blink('// The XIAO\'s own light works backwards: LOW turns it on.\n\n', 'LED_BUILTIN', 'LOW', 'HIGH'),
+  c3: blink('// This board\'s own light works backwards: LOW turns it on.\n\n', 'LED_BUILTIN', 'LOW', 'HIGH'),
 };
-export const blankFiles = (board: Board, lang: Lang) => ({ [mainFile(lang)]: BLANK[`${board}-${lang}`] });
+const BLANK_PYTHON = 'from machine import Pin\nfrom time import sleep\n\nlight = Pin(2, Pin.OUT)  # the blue light on most ESP32 boards\n\nwhile True:\n    light.on()\n    sleep(0.5)\n    light.off()\n    sleep(0.5)\n';
+export const blankFiles = (board: Board, lang: Lang) => ({ [mainFile(lang)]: lang === 'python' ? BLANK_PYTHON : BLANK[board] });

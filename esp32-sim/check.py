@@ -62,6 +62,14 @@ try:
         check(f"distance {mm} mm", abs(got - mm) <= max(5, mm * 0.02), str(got))
     send("serial 4142")
     r = reading(); check("typed letters arrive", r[7] == 65 + 66, str(r[7]))
+    send("i2c 60 0 00")
+    reading()
+    want = "".join(f"{b:02x}" for n in range(10) for b in (n, 100 + n, 200 + n))
+    leds = [e["hex"] for _, e in events if e.get("e") == "leds" and e["gpio"] == 13]
+    check("an LED strip gets every colour", want in leds, str(leds[-2:]))
+    sent = [e for _, e in list(events) if e.get("e") == "i2cw" and e["addr"] == 60]
+    whole = "40" + "".join(f"{b:02x}" for b in range(1, 100))
+    check("a screen gets a long message whole", whole in "".join(e["hex"] for e in sent) and any(e["start"] and e["hex"].startswith("4001") for e in sent), str(sent[-3:]))
     pwm = {e["gpio"]: e for _, e in events if e.get("e") == "pwm"}
     check("dimmed light is reported", abs(pwm.get(5, {}).get("duty", 0) - 64 / 255) < 0.02, str(pwm.get(5)))
     check("sound is reported", abs(pwm.get(18, {}).get("freq", 0) - 440) <= 3, str(pwm.get(18)))

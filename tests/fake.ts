@@ -12,7 +12,7 @@ export function install() {
   const calls: string[] = [];
   const copy = <T>(x: T): T => structuredClone(x);
   // A test sets these to steer the pretend core.
-  const steer = { hex: {} as Record<string, string>, build: null as unknown, board: null as unknown, upload: null as unknown };
+  const steer = { hex: {} as Record<string, string>, build: null as unknown, board: null as unknown, upload: null as unknown, opened: null as unknown, plugged: null as unknown, parts: null as unknown, stepped: null as unknown, missing: [] as string[] };
   Object.assign(window, { fake: { projects, calls, steer, kept, runs, get settings() { return settings; } } });
   const b: Partial<Bridge> = {
     getSettings: async () => copy(settings),
@@ -29,7 +29,7 @@ export function install() {
     importSketch: async () => null, importShared: async () => null,
     shareWarnings: async (s) => ({ maybePatent: projects.get(s)!.meta.maybePatent, secrets: [] }),
     exportShared: async () => (calls.push('share'), true),
-    historyKeep: async (s, label) => { const l = kept.get(s) ?? []; l.unshift({ k: { id: String(++n), time: new Date().toISOString(), label }, p: copy(projects.get(s)!) }); kept.set(s, l); },
+    historyKeep: async (s, label) => { const l = kept.get(s) ?? []; const same = l[0] && JSON.stringify(l[0].p) === JSON.stringify(projects.get(s)); if (same) { if (label.startsWith('Worked') && !l[0]!.k.label.startsWith('Worked')) l[0]!.k.label = label; return; } l.unshift({ k: { id: String(++n), time: new Date().toISOString(), label }, p: copy(projects.get(s)!) }); kept.set(s, l); },
     historyList: async (s) => (kept.get(s) ?? []).map((x) => x.k),
     historyRestore: async (s, id) => { const p = copy(kept.get(s)!.find((x) => x.k.id === id)!.p); projects.set(s, copy(p)); return p; },
     logRead: async (s) => logs.get(s) ?? { entries: [], problems: [] },
@@ -41,19 +41,26 @@ export function install() {
     secretNames: async () => secrets, secretSet: async (x) => void (secrets = [...new Set([...secrets, x])]), secretDelete: async (x) => void (secrets = secrets.filter((y) => y !== x)),
     backupState: async () => ({ ready, folder }), backupSetUp: async () => ((ready = true), 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789'), backupFolder: async () => ((folder = 'C:\\OneDrive\\Backups'), true),
     backupNow: async () => 'vw-1.vwbackup', backupRestore: async () => null,
-    build: async (slug, on) => {
+    openedFile: async () => { const p = steer.opened; steer.opened = null; if (!p) return null; const made = { slug: `p${++n}`, ...copy(p) } as Project; projects.set(made.slug, made); return copy(made); },
+    onOpened: async (f) => (Object.assign(window, { fileOpened: f }), () => {}),
+    build: async (slug, _standIn, on, stepped) => {
       on('Compiling .pio/build/uno/src/main.ino.cpp.o');
       if (steer.build) return steer.build as never;
       const p = projects.get(slug)!;
+      if (stepped) return steer.stepped as never;
       const hex = steer.hex[p.files['main.ino']!] ?? steer.hex['*'];
       return hex ? { kind: 'hex', hex } : { kind: 'failed', output: 'no compiled program for this test' };
     },
+    openTerminal: async (s) => void calls.push(`terminal ${s}`),
+    wirelessReady: async () => steer.missing,
+    uploadWireless: async (_s, to) => (calls.push(`wireless ${to}`), { kind: 'done' }),
+    importParts: async () => steer.parts as never, ownParts: async () => [],
     approveScripts: async () => void calls.push('approve'),
     upload: async (_s, port, install) => (calls.push(`upload ${port} ${install}`), (typeof steer.upload === 'function' ? steer.upload(install) : { kind: 'done' })),
     cancelJob: async () => {}, simStart: async () => {}, simSend: async () => {}, simStop: async () => {},
     librarySearch: async (w) => [{ name: 'Servo', owner: 'arduino-libraries', version: '1.2.2', description: `Found for ${w}` }],
     libraryLicences: async () => [{ lib: 'Servo', licence: 'LGPL-2.1', share: false }, { lib: 'Risky', licence: 'GPL-3.0', share: true }],
-    listPorts: async () => (steer.board ? [{ name: 'COM3', label: 'Arduino Uno', likely: 'uno' }] : []),
+    listPorts: async () => steer.plugged ? steer.plugged as never : (steer.board ? [{ name: 'COM3', label: 'Arduino Uno', likely: 'uno' }] : []),
     checkBoard: async () => (steer.board ?? { steps: [{ step: 'Cable', ok: false, say: "Windows can't see a board." }], board: null, port: null }) as never,
     monitorOpen: async () => void calls.push('open'), monitorClose: async () => {}, monitorSend: async (t) => void calls.push(`send ${t.trim()}`), monitorWindow: async () => {},
     onSerial: async (text, end) => void Object.assign(window, { boardSays: text, boardGoes: end }),

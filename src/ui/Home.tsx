@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { core, type Listed } from '../bridge';
 import { blankFiles, lessonById } from '../content';
+import { BOARD_LIST, BOARDS } from '../model/boards';
 import type { Board, Lang } from '../model/types';
 import { attempt, boardName, create, done, openLesson, page, show } from '../state';
 import { openShared } from './App';
@@ -50,21 +51,20 @@ function NewProject({ close }: { close: () => void }) {
   const [name, setName] = useState('');
   const [board, setBoard] = useState<Board>('uno');
   const [lang, setLang] = useState<Lang>('cpp');
-  const real: Lang = board === 'uno' ? 'cpp' : lang;
+  const real: Lang = BOARDS[board].python ? lang : 'cpp';
   const meta = { name: name.trim(), board, lang: real, libs: [], maybePatent: false, lesson: null };
   return (
     <form class="card form" onSubmit={(e) => { e.preventDefault(); void create(meta, { parts: [] }, blankFiles(board, real)); }}>
       <label>Name<input autofocus required maxLength={60} value={name} onInput={(e) => setName(e.currentTarget.value)} /></label>
       <fieldset>
         <legend>Board</legend>
-        <label><input type="radio" name="board" checked={board === 'uno'} onChange={() => setBoard('uno')} /> Arduino Uno</label>
-        <label><input type="radio" name="board" checked={board === 'esp32'} onChange={() => setBoard('esp32')} /> ESP32 (has Wi-Fi)</label>
+        {BOARD_LIST.map((b) => <label key={b}><input type="radio" name="board" checked={board === b} onChange={() => setBoard(b)} /> <span>{BOARDS[b].name} <small>{BOARDS[b].about}</small></span></label>)}
       </fieldset>
       <fieldset>
         <legend>Language</legend>
         <label><input type="radio" name="lang" checked={real === 'cpp'} onChange={() => setLang('cpp')} /> Arduino C++</label>
-        <label><input type="radio" name="lang" disabled={board === 'uno'} checked={real === 'python'} onChange={() => setLang('python')} /> MicroPython</label>
-        {board === 'uno' && <small>The Uno is too small to run MicroPython.</small>}
+        <label><input type="radio" name="lang" disabled={!BOARDS[board].python} checked={real === 'python'} onChange={() => setLang('python')} /> MicroPython</label>
+        {!BOARDS[board].python && <small>{board === 'uno' ? 'The Uno is too small to run MicroPython.' : 'Voltwren can only put MicroPython on the original ESP32 so far.'}</small>}
       </fieldset>
       <div class="row">
         <button class="go" type="submit">Make it</button>

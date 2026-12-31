@@ -1,7 +1,7 @@
 :root {
   --ink: #17232b; --quiet: #52636d; --paper: #eef2ef; --card: #ffffff; --line: #d5ddd9; --edge: #7a888f;
   --go: #0b6b57; --on-go: #ffffff; --bad: #a3230f; --bad-bg: #fbe9e4; --care-bg: #fff4d6; --ok: #0b6b57;
-  --pick: #cfe6df; --line-now: #f3f7f5;
+  --pick: #cfe6df; --line-now: #f3f7f5; --here: #ffe9a8;
   --code-key: #0b5c8a; --code-text: #8a4b00; --code-number: #7a2f86; --code-note: #5b6b63; --code-call: #0b6b57;
   --series-1: #257de0; --series-2: #f47230;
   --sans: "Atkinson Hyperlegible Next", "Segoe UI", sans-serif; --mono: "Atkinson Hyperlegible Mono", Consolas, monospace;
@@ -10,7 +10,7 @@
 :root[data-theme="dark"] {
   --ink: #e6eeea; --quiet: #a3b3ad; --paper: #10181a; --card: #182225; --line: #2e3b3e; --edge: #7e9095;
   --go: #58c9a9; --on-go: #06221b; --bad: #ff9d87; --bad-bg: #3b1e18; --care-bg: #352d14; --ok: #58c9a9;
-  --pick: #24493f; --line-now: #1e2a2d;
+  --pick: #24493f; --line-now: #1e2a2d; --here: #4d431c;
   --code-key: #7cc4f0; --code-text: #f0b36b; --code-number: #dba2e6; --code-note: #97a9a1; --code-call: #6fd6b8;
   --series-1: #338ced; --series-2: #e76624; color-scheme: dark;
 }
@@ -18,7 +18,7 @@
   :root[data-theme="auto"] {
     --ink: #e6eeea; --quiet: #a3b3ad; --paper: #10181a; --card: #182225; --line: #2e3b3e; --edge: #7e9095;
     --go: #58c9a9; --on-go: #06221b; --bad: #ff9d87; --bad-bg: #3b1e18; --care-bg: #352d14; --ok: #58c9a9;
-    --pick: #24493f; --line-now: #1e2a2d;
+    --pick: #24493f; --line-now: #1e2a2d; --here: #4d431c;
     --code-key: #7cc4f0; --code-text: #f0b36b; --code-number: #dba2e6; --code-note: #97a9a1; --code-call: #6fd6b8;
     --series-1: #338ced; --series-2: #e76624; color-scheme: dark;
   }
@@ -60,7 +60,7 @@ caption { text-align: left; color: var(--quiet); }
 .side { background: var(--card); border-right: 1px solid var(--line); padding: 1.25rem 0.75rem; display: flex; flex-direction: column; gap: 2px; }
 .side button { border-color: transparent; text-align: left; background: none; }
 .side [aria-current] { background: var(--pick); font-weight: 700; }
-.side .back { margin-top: 1rem; border-color: var(--edge); }
+.side .colours { margin-top: 1rem; border-color: var(--edge); } .side .back { margin-top: 1rem; border-color: var(--edge); }
 .brand { font-weight: 700; font-size: 1.25rem; padding: 0 0.8rem 1rem; }
 .page { max-width: 60rem; grid-template-columns: minmax(0, 1fr); padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; display: grid; gap: 1.25rem; justify-items: start; }
 .page > * { width: 100%; min-width: 0; } .card > *, .card form > * { min-width: 0; max-width: 100%; } .card label input, .card label select { flex: 0 1 auto; } .page section { display: grid; gap: 0.75rem; }
@@ -88,7 +88,7 @@ details { width: 100%; } summary { cursor: pointer; padding: 0.35rem 0; font-wei
 .bar { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0; }
 .title { flex: 1; min-width: 10rem; padding: 0 0.5rem; } .title h1 { font-size: 1.15rem; overflow-wrap: anywhere; }
 .bar .go { min-width: 6.5rem; }
-.port select { max-width: 13rem; }
+.port select { max-width: 13rem; } .offer { flex-basis: 100%; max-width: none; background: var(--pick); border-radius: 6px; padding: 0.4rem 0.75rem; }
 .status { grid-area: status; max-width: none; padding: 0 0.25rem 0.5rem; min-height: 2rem; } .status.bad { font-weight: 700; }
 .menu { width: auto; position: relative; } .menu summary { font-weight: 400; border: 1px solid var(--edge); border-radius: 6px; padding: 0.3rem 0.8rem; background: var(--card); min-height: 2.25rem; }
 .menu > div { position: absolute; right: 0; z-index: 20; margin-top: 4px; background: var(--card); border: 1px solid var(--edge); border-radius: 8px; padding: 4px; display: grid; width: max-content; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); } .menu div button { border-color: transparent; text-align: left; }
@@ -116,7 +116,8 @@ details { width: 100%; } summary { cursor: pointer; padding: 0.35rem 0; font-wei
 /* Bench */
 .bench { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: 0.6rem; }
 .part-card { border: 1px solid var(--line); border-radius: 8px; padding: 0.7rem; display: grid; grid-template-columns: 4.2rem minmax(0, 1fr); gap: 0.75rem; align-items: center; } .part-card > div { display: grid; gap: 0.2rem; } .part-card > div > span { color: var(--quiet); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-.part-card svg { width: 4.2rem; overflow: visible; } .part-card:has(.lcd) { grid-template-columns: 1fr; }
+.part-card svg { width: 4.2rem; overflow: visible; } .part-card:has(.lcd, .oled, .strip-lights) { grid-template-columns: minmax(0, 1fr); }
+.part-card .oled { width: min(100%, 20rem); image-rendering: pixelated; background: #05080a; border: 6px solid #1d2326; border-radius: 4px; aspect-ratio: 2; box-sizing: border-box; } .part-card .strip-lights { max-width: 100%; border-radius: 4px; }
 .part-card .slide { justify-content: space-between; gap: 0; } .part-card .slide input { flex-basis: 100%; order: 3; } .part-card .slide output { text-align: right; }
 .leg { stroke: #8b979c; stroke-width: 3; fill: none; } .chip { fill: #2b3438; stroke: #5c696f; } .metal { fill: #b9c3c6; stroke: #7d898e; stroke-width: 1.5; } .cap { fill: #d6dcde; stroke: #7d898e; stroke-width: 1.5; } .hand { stroke: #b3260f; stroke-width: 4; stroke-linecap: round; transform-origin: 32px 32px; }
 .pcb { fill: #0a6f78; } .pcb.esp32 { fill: #22292d; } .own-led { fill: color-mix(in srgb, #7dff7a calc(var(--on) * 100%), #3d4a44); }
@@ -124,6 +125,22 @@ details { width: 100%; } summary { cursor: pointer; padding: 0.35rem 0; font-wei
 .arm { transform-origin: 32px 32px; transition: transform 0.12s; } .waves { fill: none; stroke: var(--series-1); stroke-width: 3; }
 .press { touch-action: none; user-select: none; justify-self: start; }
 .lcd { background: #1f4fae; color: #f3f8ff; padding: 0.6rem 0.8rem; border: 6px solid #1d2326; border-radius: 4px; font-size: 1.15rem; letter-spacing: 0.08em; width: max-content; max-width: 100%; overflow: hidden; line-height: 1.5; }
+
+/* Sums, and what the simulator thinks a real part would feel */
+.part-card > div > details { font-size: 0.95rem; } .part-card:has(details[open]) { grid-column: 1 / -1; }
+.sums { display: grid; gap: 0.5rem; } .sums ol { list-style: none; padding: 0; display: grid; gap: 0.5rem; } .sums li { display: grid; grid-template-columns: 1fr auto; gap: 0 0.75rem; border-bottom: 1px solid var(--line); padding-bottom: 0.4rem; }
+.sums li span:first-child { grid-column: 1 / -1; color: var(--quiet); } .sums .sum { font-family: var(--mono); } .sums li b { grid-column: 2; text-align: right; font-variant-numeric: tabular-nums; }
+.verdict { padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--pick); } .verdict.care { background: var(--care-bg); } .verdict.danger { background: var(--bad-bg); border: 2px solid var(--bad); }
+.sums-box { border: 1px solid var(--edge); border-radius: 8px; padding: 0.9rem; display: grid; gap: 0.6rem; }
+.warnings:empty { display: none; } .smoke { fill: none; stroke: var(--quiet); stroke-width: 2.5; stroke-linecap: round; }
+.diagram [role="button"] { cursor: pointer; } .diagram .box.picked rect, .diagram .box:hover rect { stroke: var(--go); stroke-width: 2.5; }
+
+/* One line at a time */
+.steps { display: grid; gap: 0.6rem; background: var(--paper); border-radius: 8px; padding: 0.8rem; } .steps pre { background: var(--here); padding: 0.4rem 0.7rem; border-radius: 6px; white-space: pre-wrap; } .steps .moved td { background: var(--here); font-weight: 700; } .steps code { overflow-wrap: anywhere; }
+.setup { padding-left: 1.4rem; display: grid; gap: 0.7rem; }
+.plugged { box-sizing: border-box; min-height: 3.5rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25rem 1rem; padding: 0.4rem 0.75rem; background: var(--card); border-bottom: 2px solid var(--go); } .plugged p { margin: 0; }
+.plugged ~ .work { height: calc(100vh - 3.5rem); }
+.picks { grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); } .picks .open { height: 100%; } .picks .open b { flex-basis: 100%; }
 
 /* Graph */
 .graph { display: grid; gap: 0.5rem; border-top: 1px solid var(--line); padding-top: 0.9rem; } .graph h2 { margin-right: auto; }
@@ -154,16 +171,21 @@ dialog { border: 1px solid var(--edge); border-radius: 10px; background: var(--c
 .still *, .still *::before { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (max-width: 900px) {
-  .work { height: auto; min-height: 100vh; grid-template: auto auto 24rem auto 18rem / minmax(0, 1fr); grid-template-areas: "bar" "status" "code" "panel" "out"; } .panel { margin-top: 0.75rem; }
+  .work, .plugged ~ .work { height: auto; min-height: 100vh; grid-template: auto auto 24rem auto 18rem / minmax(0, 1fr); grid-template-areas: "bar" "status" "code" "panel" "out"; } .panel { margin-top: 0.75rem; }
   .shell { grid-template-columns: 1fr; } .side { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; } .brand { padding: 0.35rem 0.8rem; }
 }
 
 .paper { display: none; }
 @media print {
+  :root, :root[data-theme] { --ink: #000; --paper: #fff; --card: #fff; --line: #bbb; --edge: #555; --quiet: #333; color-scheme: light; }
   body { background: #fff; color: #000; }
   .work > :not(.paper) { display: none !important; }
+  .plugged, .toast { display: none !important; }
   .work { display: block; height: auto; overflow: visible; }
   html, body, #app { height: auto; overflow: visible; }
   .paper { display: block; }
+  .sheet { font-size: 10pt; } .sheet section { margin-bottom: 4mm; } .sheet .two { display: grid; grid-template-columns: 1fr 2fr; gap: 6mm; }
+  .sheet .boxes { padding-left: 1.6rem; } .sheet ul.boxes { list-style: "\2610  "; } .sheet ol.boxes li::before { content: "\2610  "; } .sheet .watch { border: 2px solid #000; padding: 2mm 4mm; }
+  .sheet .diagram { width: 100%; max-height: 110mm; } .sheet section, .sheet li { break-inside: avoid; } .sheet section:has(code) { break-inside: auto; }
   .paper code { font-family: var(--mono); font-size: 9pt; white-space: pre-wrap; }
 }
