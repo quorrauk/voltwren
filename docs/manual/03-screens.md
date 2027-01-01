@@ -4,7 +4,7 @@
 
 Press **Ctrl+K**, or the **Search** button, and type what you want. Try "upload", "servo", "bigger text" or a project's name. Use the up and down arrows to choose, and **Enter** to open.
 
-Search finds actions, pages, settings, your projects, lessons, starter code and help. Inside a project it also finds commands for that project's language.
+Search finds actions, pages, settings, your projects, tutorials, lessons, starter code and help. Inside a project it also finds commands for that project's language.
 
 ![The search box with "servo" typed in. It lists a sample, starter code for a part, and two help topics.](images/search.png)
 
@@ -13,7 +13,7 @@ Search finds actions, pages, settings, your projects, lessons, starter code and 
 | Page | What it is for |
 |---|---|
 | **Projects** | Everything you have made. Make, open, search for and delete projects |
-| **Learn** | Lessons in Arduino C++ and MicroPython |
+| **Learn** | Tutorials where you type each line, and lessons in Arduino C++ and MicroPython |
 | **Ready-made projects** | Finished projects to run, build and change |
 | **Fix the Bug** | Programs with one wrong line for you to find |
 | **Parts drawer** | Start from a part you own, or see what you can build with what you have |
@@ -64,6 +64,7 @@ The top half is the editor. Each file has its own button, and **Add file** makes
 
 | Tab | When it is there | What it is for |
 |---|---|---|
+| **Build it yourself** | In a tutorial | The steps, one at a time |
 | **Lesson** | In a lesson | Explains the code, and checks your work |
 | **Bench** | Always | The simulated board and parts, current, multimeter and graph |
 | **Wiring** | Always | The parts, their pins, the checks and the diagram |

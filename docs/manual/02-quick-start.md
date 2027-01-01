@@ -7,7 +7,7 @@ This chapter has two parts. The first needs only your computer. The second needs
 ### Run a lesson
 
 1. Open **Learn**.
-2. Choose **1. Make a light blink**. The code opens on the left, and the **Lesson** tab explains it on the right.
+2. Under **Lessons, explained line by line**, choose **1. Make a light blink**. The code opens on the left, and the **Lesson** tab explains it on the right.
 3. Press **Run**. The first time, Voltwren downloads the tools for the Uno. This takes a few minutes, and happens once.
 4. Open the **Bench** tab. The LED goes on and off.
 5. In the code, change one `delay(...)` number to `100`.
@@ -75,7 +75,7 @@ The first-run guide takes you through this, one step at a time. It uses the ligh
 
 ## Where to go next
 
-- To learn to code, carry on with the lessons in **Learn**. They go in order, and each explains every new line.
+- To learn to code and to use all of Voltwren, open **Learn** and start with **1. Hello, world**. You type each line yourself. See [Build it yourself](09-learn.md#build-it-yourself).
 - To build something useful now, open **Ready-made projects**. Choose one, press **Run**, then follow **Wire it up**.
 - To practise finding faults, open **Fix the Bug**.
 

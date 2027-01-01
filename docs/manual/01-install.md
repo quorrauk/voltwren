@@ -32,7 +32,7 @@ Each release has a file called `SHA256SUMS.txt`. It holds a fingerprint for each
 2. Run this, with your own file's name:
 
    ```powershell
-   Get-FileHash .\Voltwren-0.4.1-setup.exe
+   Get-FileHash .\Voltwren-0.5.0-setup.exe
    ```
 
 3. Compare the result with the line in `SHA256SUMS.txt`. If they differ, delete the file and download it again.

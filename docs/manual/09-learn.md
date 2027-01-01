@@ -1,10 +1,49 @@
-# 9. Lessons, puzzles and ready-made projects
+# 9. Tutorials, lessons, puzzles and ready-made projects
 
 You can do everything in this chapter in the simulator, with no board.
 
+## Build it yourself
+
+These eleven tutorials start with an empty page and end with you knowing your way round all of Voltwren. You type every line. They use Arduino C++, and work with any board.
+
+You don't need a board or any parts. A few steps are about a real board, and you can skip those.
+
+![A tutorial. The editor is on the left. On the right, the Build it yourself tab shows the program, with the new lines marked, and what each one does.](images/build-it-yourself.png)
+
+1. Open **Learn**. **Build it yourself** is the first list. Start with **1. Hello, world**.
+2. Give the project a name.
+3. Choose a board. If you have none, choose **Arduino Uno**.
+4. Press **Make my project**. The steps are in the **Build it yourself** tab.
+5. Do each step, then press **Next**.
+
+| Kind of step | What to do |
+|---|---|
+| Add a part | Press **Open Wiring**, add the part and set its pin. Or press **Add it for me** |
+| Type some lines | Type the marked lines in the editor. Read what each one does |
+| Guess and run | Choose what you think will happen, press **Run**, and watch. Voltwren then explains what happened |
+| Use a tool | Follow the steps. Voltwren ticks most of them when you have done them |
+
+- If you type a line and no tick appears, press **Check my typing**. It gives the line and what is wrong. Capital letters, brackets and semicolons matter. Spaces and blank lines don't.
+- If you get stuck, press **Type it for me**.
+- Voltwren keeps your place. To carry on later, open the project again.
+
+| Tutorial | What you do | What you learn |
+|---|---|---|
+| 1. Hello, world | The first program everyone writes. The board says hello, in words you typed. It needs no parts. | Typing code, Run, the serial monitor |
+| 2. Your first light | Start with nothing. Add a light, then write the program that blinks it. | Parts, typing code, Run |
+| 3. Listen to the board | Make the board talk to you, draw a graph, and answer it back. | Serial monitor, graph, saving a run |
+| 4. Ask a question with a button | The board listens to a button and decides what to do. | Inputs, if and else |
+| 5. Turn a dial, fade a light | Read a number from the real world and turn it into brightness. | Analogue pins, map, the graph, multimeter, current |
+| 6. Find out what went wrong | Break a program on purpose, then use each tool that finds faults. | Mistakes, "Why isn't it working?", Step, Rewind, History |
+| 7. Use a library | Add code that someone else wrote, and run a colour light strip with it. | Libraries, colour strips, for loops, light shows |
+| 8. Write your own instructions | Give a job a name, then use it again and again. | Functions, more than one file |
+| 9. Do two things at once | Blink one light while a button works another, with no waiting. | millis(), state |
+| 10. Put it on a real board | Wire it, check it, upload it and listen to it. No board yet? Read it through and skip what needs one. | Wire it up, Check board, Upload, listening, live twin |
+| 11. Keep it, share it, find anything | Look after your work, and get around Voltwren quickly. | Notes, log, sharing, printing, backups, search, settings |
+
 ## Lessons
 
-**Learn** has a course in Arduino C++ and a shorter one in MicroPython. Start at lesson 1, even if you have never written code.
+These have the code written already, and explain it. There is a course in Arduino C++ and a shorter one in MicroPython.
 
 ![A lesson. The code is on the left. On the right, the Lesson tab explains each line.](images/lesson.png)
 
@@ -137,6 +176,8 @@ Under **What can I build?**, tick the board and parts you have. Voltwren lists t
 
 | Badge | How to earn it |
 |---|---|
+| Hello, world | Type your first program in Build it yourself. |
+| Back to front | Finish every Build it yourself tutorial. |
 | First light | Finish "Make a light blink", in either language. |
 | Good listener | Finish a button lesson. |
 | Graph maker | Save a run of readings. |

@@ -91,4 +91,4 @@ The show plays while the rest of your program runs, as long as your loop has no 
 
 **Avoid flashing the whole strip more than 3 times a second.** Fast flashing can cause a seizure in some people.
 
-Next: [9. Lessons, puzzles and ready-made projects](09-learn.md)
+Next: [9. Tutorials, lessons, puzzles and ready-made projects](09-learn.md)
