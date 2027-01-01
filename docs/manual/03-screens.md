@@ -6,7 +6,7 @@ Press **Ctrl+K**, or the **Search** button, and type what you want. Try "upload"
 
 Search finds actions, pages, settings, your projects, tutorials, lessons, starter code, help and this manual. Inside a project it also finds commands for that project's language.
 
-![The search box with "servo" typed in. It lists a sample, starter code for a part, and two help topics.](images/search.png)
+![The search box with "servo" typed in. It lists a sample, starter code for a part, two help topics and seven pages of the manual.](images/search.png)
 
 ## The main pages
 

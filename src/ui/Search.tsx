@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { options } from 'preact';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { core, type Listed } from '../bridge';
 import { LESSONS } from '../content';
 import { COURSE } from '../content/course';
@@ -56,7 +57,7 @@ export function Search() {
   const [mine, setMine] = useState<Listed[]>([]);
   const box = useRef<HTMLDialogElement>(null);
   const open = searching.value;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) { setQ(''); setAt(0); box.current!.showModal(); void core.listProjects().then(setMine, () => {}); }
   }, [open]);
   useEffect(() => {
@@ -64,7 +65,11 @@ export function Search() {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
       e.preventDefault();
       e.stopPropagation();
-      if (!document.querySelector('dialog[open]')) searching.value = true;
+      if (document.querySelector('dialog[open]')) return;
+      // Draws the box at once, not a moment later, so that the next key goes into it.
+      const wait = options.debounceRendering;
+      options.debounceRendering = (draw) => draw();
+      try { searching.value = true; } finally { options.debounceRendering = wait; }
     };
     addEventListener('keydown', key, true);
     return () => removeEventListener('keydown', key, true);
