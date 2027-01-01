@@ -3,6 +3,7 @@ import { computed, effect, signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { core, sentence, type Port, type Script, type Settings } from './bridge';
 import { BADGES } from './content/badges';
+import { tutorialById } from './content/course';
 import { lessonById, lessonProject, lessonSteps, mark, type Marked } from './content';
 import type { Lesson } from './content/types';
 import { BOARDS, samePins } from './model/boards';
@@ -20,7 +21,7 @@ import { runTest, startEsp32, startPython, startUno, type Engine, type Hear } fr
 import { DARK, type Pins, type Shown } from './sim/types';
 import { partDoing, standInPins, startValue, toInputs, type Bench } from './sim/world';
 
-export type Page = 'home' | 'learn' | 'bugs' | 'samples' | 'parts' | 'badges' | 'help' | 'settings' | 'guide' | 'project';
+export type Page = 'home' | 'learn' | 'bugs' | 'samples' | 'parts' | 'badges' | 'manual' | 'help' | 'settings' | 'guide' | 'project';
 export type Tab = 'lesson' | 'bench' | 'wiring' | 'lights' | 'talk' | 'wireless' | 'libraries' | 'history' | 'log' | 'help' | 'along' | 'notes' | 'doctor';
 
 export const page = signal<Page>('home');
@@ -62,6 +63,8 @@ export const explained = signal<string | null>(null);
 export const pickedPart = signal<string | null>(null);
 /** Text to show in the help page's search box. */
 export const helpTopic = signal<string | null>(null);
+/** The place in the manual that is open. Null means it is closed. */
+export const manualAt = signal<{ file: string; id: string } | null>(null);
 export const goTo = signal<{ file: string; line: number; n: number } | null>(null);
 /** What is laid out for the printer, if anything. */
 export const printing = signal<'code' | 'sheet' | null>(null);
@@ -163,7 +166,7 @@ export function show(p: Project, on: Page = 'project') {
   pickedSpeed.value = null;
   clearOutput();
   status.value = { text: 'Ready.' };
-  tab.value = lessonById(p.meta.lesson) ? 'lesson' : 'bench';
+  tab.value = lessonById(p.meta.lesson) || tutorialById(p.meta.lesson) ? 'lesson' : 'bench';
   page.value = on;
   findings.value = null;
 }

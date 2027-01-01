@@ -3,6 +3,7 @@ import { asking, attempt, boardName, checkBoard, installUpdate, isDark, newer, p
 import { core } from '../bridge';
 import { Badges } from './Badges';
 import { HelpPage } from './Help';
+import { ManualPage } from './Manual';
 import { Guide } from './Guide';
 import { Home } from './Home';
 import { Lessons } from './Lessons';
@@ -11,7 +12,7 @@ import { PartsDrawer } from './PartsDrawer';
 import { SettingsPage } from './Settings';
 import { Workspace } from './Workspace';
 
-const PAGES: [Page, string][] = [['home', 'Projects'], ['learn', 'Learn'], ['samples', 'Ready-made projects'], ['bugs', 'Fix the Bug'], ['parts', 'Parts drawer'], ['badges', 'Badges'], ['help', 'Help'], ['settings', 'Settings']];
+const PAGES: [Page, string][] = [['home', 'Projects'], ['learn', 'Learn'], ['samples', 'Ready-made projects'], ['bugs', 'Fix the Bug'], ['parts', 'Parts drawer'], ['badges', 'Badges'], ['manual', 'Manual'], ['help', 'Help'], ['settings', 'Settings']];
 
 export function App() {
   const p = page.value;
@@ -40,7 +41,7 @@ export function App() {
           </nav>
           <main>
             {p === 'learn' || p === 'samples' || p === 'bugs' ? <Lessons key={p} set={p === 'learn' ? 'learn' : p === 'samples' ? 'sample' : 'bug'} />
-              : p === 'parts' ? <PartsDrawer /> : p === 'badges' ? <Badges /> : p === 'help' ? <HelpPage /> : p === 'settings' ? <SettingsPage /> : p === 'guide' ? <Guide /> : <Home />}
+              : p === 'parts' ? <PartsDrawer /> : p === 'badges' ? <Badges /> : p === 'manual' ? <ManualPage /> : p === 'help' ? <HelpPage /> : p === 'settings' ? <SettingsPage /> : p === 'guide' ? <Guide /> : <Home />}
           </main>
         </div>
       )}

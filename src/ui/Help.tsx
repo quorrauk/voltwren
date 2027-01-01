@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { COMMANDS, commandFor, type Command } from '../content/commands';
 import { HELP, type Topic } from '../content/help';
-import { explained, helpTopic, project } from '../state';
+import { explained, helpTopic, manualAt, page, project } from '../state';
+import { Manual } from './Manual';
 
 function Body({ text }: { text: string }) {
   const out = [];
@@ -55,15 +56,17 @@ export function Help({ lang }: { lang?: 'cpp' | 'python' }) {
     </>
   );
 }
-export const HelpPage = () => <div class="page"><h1>Help</h1><p class="lead">All of this works without the internet.</p><Help /></div>;
+export const HelpPage = () => <div class="page"><h1>Help</h1><p class="lead">All of this works without the internet.</p><p>These are short answers. <button onClick={() => (page.value = 'manual')}>Read the manual</button></p><Help /></div>;
 
 /** The Help tab beside the editor, with the word the person asked about on top. */
 export function HelpPanel() {
   const lang = project.value!.meta.lang;
   const word = explained.value;
   const c = word ? commandFor(word, lang) : undefined;
+  if (manualAt.value) return <><button onClick={() => (manualAt.value = null)}>Close the manual</button><Manual /></>;
   return (
     <>
+      <button onClick={() => (manualAt.value = { file: 'README.md', id: '' })}>Read the manual</button>
       {word && (c ? <CommandView c={c} /> : <p><b>{word}</b> isn't a built-in command. It is probably a name made in this program, or it comes from a library. Look for the line where it first appears.</p>)}
       <Help lang={lang} />
     </>

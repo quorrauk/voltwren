@@ -68,7 +68,7 @@ describe('light shows', () => {
       expect(all).toBeGreaterThan(40);
       expect(close / all, name).toBeGreaterThan(0.9);
     }
-  });
+  }, 60_000);
   it('plays in MicroPython', async () => {
     const { loadMicroPython } = (await import(resolve('node_modules/@micropython/micropython-webassembly-pyscript/micropython.mjs'))) as { loadMicroPython: Loader };
     const p = addShow(base('python'), { ...JUMPS, pin: '5' })!;

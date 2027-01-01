@@ -66,6 +66,8 @@ caption { text-align: left; color: var(--quiet); }
 .page > * { width: 100%; min-width: 0; } .card > *, .card form > * { min-width: 0; max-width: 100%; } .card label input, .card label select { flex: 0 1 auto; } .page section { display: grid; gap: 0.75rem; }
 .page header h1 { flex: 1; }
 .lead { font-size: 1.1rem; color: var(--quiet); }
+.picker { margin: 0.5rem 0 0.75rem; } .picker input[type="search"] { flex: 1; min-width: 12rem; }
+.pickable { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; align-items: center; } .pickable > input { width: 1.25rem; height: 1.25rem; } .names { max-height: 40vh; overflow: auto; }
 .list { list-style: none; padding: 0; display: grid; gap: 0.5rem; }
 .open { width: 100%; display: flex; flex-wrap: wrap; gap: 0.1rem 1.25rem; text-align: left; padding: 0.75rem 1rem; border-color: var(--line); align-items: baseline; }
 .open b { flex: 1 1 14rem; font-size: 1.05rem; } .open span:not(.ok) { color: var(--quiet); }
@@ -167,7 +169,7 @@ details { width: 100%; } summary { cursor: pointer; padding: 0.35rem 0; font-wei
 dialog { border: 1px solid var(--edge); border-radius: 10px; background: var(--card); color: var(--ink); max-width: min(38rem, 92vw); padding: 1.5rem; } dialog[open] { display: grid; gap: 0.9rem; } dialog::backdrop { background: rgb(10 20 24 / 0.5); }
 .script { background: var(--paper); max-height: 40vh; overflow: auto; padding: 0.75rem; white-space: pre-wrap; border-radius: 6px; }
 .recovery { font: 700 1.25rem/1.7 var(--mono); background: var(--paper); padding: 0.75rem 1rem; border-radius: 6px; user-select: all; }
-.toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 0.6rem 1.1rem; border-radius: 8px; z-index: 50; max-width: 90vw; } .toast:empty { display: none; }
+.toast { pointer-events: none; position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 0.6rem 1.1rem; border-radius: 8px; z-index: 50; max-width: 90vw; } .toast:empty { display: none; }
 .still *, .still *::before { transition: none !important; animation: none !important; }
 .meter .screen { font: 700 2.2rem/1.1 var(--mono); background: #cfd8c0; color: #12200f; border: 3px solid var(--ink); border-radius: 8px; padding: 0.5rem 1rem; min-width: 9ch; text-align: right; display: inline-block; }
 .meter .leads { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; } .meter .leads select { max-width: 16rem; }
@@ -194,6 +196,10 @@ dialog { border: 1px solid var(--edge); border-radius: 10px; background: var(--c
 .jumper, .edge { fill: none; stroke-width: 4; stroke-linecap: round; } .edge { stroke: #0005; stroke-width: 5.5; } .thing:not(.now) { opacity: 0.5; } .thing.now .jumper { stroke-width: 5; } .ring { fill: none; stroke: #d6006c; stroke-width: 2.5; } .thing.now .metal { stroke: #d6006c; stroke-width: 2; }
 .findings { list-style: none; padding: 0; display: grid; gap: 0.35rem; } .findings li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 0.5rem; align-items: start; padding: 0.5rem 0.7rem; border-radius: 6px; background: var(--paper); } .findings .wrong { background: var(--bad-bg); } .findings .wrong > span { color: var(--bad); font-weight: 700; } .findings .fine > span { color: var(--ok); font-weight: 700; }
 .looks { padding-left: 1.4rem; display: grid; gap: 0.7rem; } .doctor section { display: grid; gap: 0.7rem; justify-items: start; } .doctor .verdict { max-width: none; margin-bottom: 0.6rem; }
+/* Build it yourself */
+.course { display: grid; gap: 0.9rem; grid-template-columns: minmax(0, 1fr); } .course .big { font-size: 1.2rem; line-height: 1.35; font-weight: 700; } .course progress { flex: 1; accent-color: var(--go); } .course fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.4rem; } .course h3 { margin: 0; }
+.type-me { margin: 0; padding: 0.6rem; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow: auto; } .type-me code { color: var(--quiet); } .type-me mark { background: var(--pick); color: var(--ink); font-weight: 700; } .whys { list-style: none; padding: 0; display: grid; gap: 0.6rem; } .whys code { font-weight: 700; } .whys p { margin: 0.1rem 0 0; }
+.course-list .next { border: 2px solid var(--go); }
 /* First-run guide and search */
 .stages { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; } .stages li { padding: 0.2rem 0.7rem; border-radius: 1rem; background: var(--card); border: 1px solid var(--line); font-size: 0.9rem; } .stages [aria-current] { background: var(--pick); border-color: var(--go); font-weight: 700; } .stages .gone { color: var(--quiet); } .guide .card { display: grid; gap: 0.9rem; justify-items: start; } .guide fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.5rem; } .last-line { overflow-wrap: anywhere; color: var(--quiet); }
 .find kbd { font: 0.75rem var(--mono); color: var(--quiet); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3rem; margin-left: 0.3rem; } .side .find { border-color: var(--line); margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; }
@@ -219,3 +225,7 @@ dialog { border: 1px solid var(--edge); border-radius: 10px; background: var(--c
   .sheet .diagram { width: 100%; max-height: 110mm; } .sheet section, .sheet li { break-inside: avoid; } .sheet section:has(code) { break-inside: auto; }
   .paper code { font-family: var(--mono); font-size: 9pt; white-space: pre-wrap; }
 }
+.manual, .manual > div, .manual article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; } .manual > [hidden] { display: none; }
+.manual article { max-width: 46rem; } .manual article h2 { margin-top: 1rem; } .manual :is(h1, h2, h3, h4):focus { outline: 0; } .manual li { margin-bottom: 0.4rem; } .manual li > :is(pre, ul, ol, p, img) { margin-top: 0.4rem; }
+.manual img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; } .manual pre { background: var(--paper); padding: 0.6rem 0.8rem; border-radius: 6px; overflow: auto; } .manual code { overflow-wrap: anywhere; } .manual .wide { overflow-x: auto; } .manual a { color: inherit; }
+.manual .found { list-style: none; padding: 0; } .manual .found button { text-align: left; }

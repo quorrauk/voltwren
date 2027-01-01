@@ -30,6 +30,7 @@ export function install() {
     deleteProject: async (s) => void projects.delete(s),
     importSketch: async () => null, importShared: async () => null,
     shareWarnings: async (s) => ({ maybePatent: projects.get(s)!.meta.maybePatent, secrets: [] }),
+    exportKicad: async (_: string, text: string) => (calls.push('kicad'), ((window as unknown as { netlist: string }).netlist = text), true),
     exportShared: async () => (calls.push('share'), true),
     historyKeep: async (s, label) => { const l = kept.get(s) ?? []; const same = l[0] && JSON.stringify(l[0].p) === JSON.stringify(projects.get(s)); if (same) { if (label.startsWith('Worked') && !l[0]!.k.label.startsWith('Worked')) l[0]!.k.label = label; return; } l.unshift({ k: { id: String(++n), time: new Date().toISOString(), label }, p: copy(projects.get(s)!) }); kept.set(s, l); },
     historyList: async (s) => (kept.get(s) ?? []).map((x) => x.k),

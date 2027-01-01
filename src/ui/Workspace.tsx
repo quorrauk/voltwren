@@ -9,9 +9,12 @@ import {
 } from '../state';
 import { ColourSwitch, FindButton } from './App';
 import { AlongPanel } from './Along';
+import { tutorialById } from '../content/course';
+import { CoursePanel, CourseWatch } from './Course';
 import { DoctorPanel } from './Doctor';
 import { NotesPanel } from './Notes';
 import { NOTES } from '../content/ready';
+import { kicadNetlist } from '../model/kicad';
 import { Bench } from './Bench';
 import { Editor, explainWord, tidy } from './Editor';
 import { HelpPanel } from './Help';
@@ -32,7 +35,7 @@ export function Workspace() {
     void findPorts();
   }, []);
   const tabs: [Tab, string][] = [
-    ...(lesson.value ? [['lesson', 'Lesson'] as [Tab, string]] : []), ['bench', 'Bench'], ['wiring', 'Wiring'], ['along', 'Wire it up'],
+    ...(lesson.value ? [['lesson', 'Lesson'] as [Tab, string]] : tutorialById(p.meta.lesson) ? [['lesson', 'Build it yourself'] as [Tab, string]] : []), ['bench', 'Bench'], ['wiring', 'Wiring'], ['along', 'Wire it up'],
     ...(tab.value === 'doctor' || findings.value ? [['doctor', 'Why isn\'t it working?'] as [Tab, string]] : []),
     ...(tab.value === 'lights' || p.wiring.parts.some((x) => x.kind === 'strip') ? [['lights', 'Lights'] as [Tab, string]] : []),
     ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries'] as [Tab, string]] : []), ...(canTalk(p.meta) && (tab.value === 'talk' || talks(p.files)) ? [['talk', 'Two boards'] as [Tab, string]] : []), ...(tab.value === 'wireless' || isWireless(p.files) ? [['wireless', 'Wireless'] as [Tab, string]] : []), ['notes', 'Notes'], ['history', 'History'], ['log', 'Log'], ['help', 'Help'],
@@ -40,6 +43,7 @@ export function Workspace() {
   const wrong = warnings.value.filter((w) => w.level !== 'care').length;
   return (
     <div class="work">
+      <CourseWatch />
       <header class="bar">
         <button onClick={() => void leave()}>All projects</button>
         <div class="title"><h1>{p.meta.name}</h1><small>{boardName(p.meta.board)}, {p.meta.lang === 'cpp' ? 'Arduino C++' : 'MicroPython'}. {unsaved.value ? 'Saving…' : 'Saved'}</small></div>
@@ -87,7 +91,7 @@ export function Workspace() {
           ))}
         </div>
         <div id="tab-body" class="tab-body" role="tabpanel" aria-labelledby={`tab-${tab.value}`} tabIndex={0}>
-          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'along' ? <AlongPanel key={p.slug} /> : tab.value === 'doctor' ? <DoctorPanel /> : tab.value === 'notes' ? <NotesPanel key={p.slug} /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'talk' ? <TalkPanel key={p.slug} /> : tab.value === 'lights' ? <LightsPanel key={p.slug} /> : tab.value === 'wireless' ? <WirelessPanel key={p.slug} /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
+          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'lesson' && tutorialById(p.meta.lesson) ? <CoursePanel key={p.slug} /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'along' ? <AlongPanel key={p.slug} /> : tab.value === 'doctor' ? <DoctorPanel /> : tab.value === 'notes' ? <NotesPanel key={p.slug} /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'talk' ? <TalkPanel key={p.slug} /> : tab.value === 'lights' ? <LightsPanel key={p.slug} /> : tab.value === 'wireless' ? <WirelessPanel key={p.slug} /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
             : tab.value === 'log' ? <LogPanel key={p.slug} /> : tab.value === 'help' ? <HelpPanel /> : <Bench />}
         </div>
       </section>
@@ -170,6 +174,12 @@ function Menu() {
         <button onClick={act(() => (tab.value = 'lights'))}>Design a light show…</button>
         <button onClick={act(backToWorking)}>Go back to the last version that worked</button>
         <button onClick={act(() => print('sheet'))}>Print a build sheet…</button>
+        <button onClick={act(async () => {
+          const now = project.value!;
+          if (!now.wiring.parts.length) return void (await ask({ title: 'Nothing to send yet', body: 'Add your parts on the Wiring tab first. Then Voltwren can tell KiCad what joins to what.', yes: 'OK' }));
+          if (!(await ask({ title: 'Send to KiCad', body: 'Voltwren saves a file that tells KiCad which parts you have and which legs join. It doesn\'t place the parts or draw the tracks: that design is yours.\n\nIn KiCad, open the PCB editor, then File, Import, Netlist. Check each part\'s holes against your real part before you order a board.', yes: 'Save the file', no: 'Cancel' }))) return;
+          if (await attempt('The KiCad file was not saved', () => core.exportKicad(now.slug, kicadNetlist(now)))) say('Saved. In KiCad\'s PCB editor, use File, Import, Netlist.');
+        })}>Send to KiCad…</button>
         <button onClick={act(() => print('code'))}>Print the code…</button>
         <button onClick={act(() => attempt('PowerShell did not open', async () => { await save(); await core.openTerminal(p.slug); }))}>Open terminal here</button>
         <button onClick={act(() => (page.value = 'settings'))}>Settings</button>

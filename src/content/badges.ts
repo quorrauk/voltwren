@@ -1,3 +1,4 @@
+import { COURSE } from './course';
 import { LESSONS } from './index';
 
 export interface Badge { id: string; name: string; how: string; has: (done: Set<string>) => boolean }
@@ -5,6 +6,8 @@ const all = (done: Set<string>, set: string) => LESSONS.filter((l) => l.set === 
 const count = (done: Set<string>, set: string) => LESSONS.filter((l) => l.set === set && done.has(l.id)).length;
 
 export const BADGES: Badge[] = [
+  { id: 'hello', name: 'Hello, world', how: 'Type your first program in Build it yourself.', has: (d) => d.has('build-hello') },
+  { id: 'back-to-front', name: 'Back to front', how: 'Finish every Build it yourself tutorial.', has: (d) => COURSE.every((t) => d.has(t.id)) },
   { id: 'first-light', name: 'First light', how: 'Finish "Make a light blink", in either language.', has: (d) => d.has('learn-blink') || d.has('py-blink') },
   { id: 'listener', name: 'Good listener', how: 'Finish a button lesson.', has: (d) => d.has('learn-button') || d.has('py-button') },
   { id: 'grapher', name: 'Graph maker', how: 'Save a run of readings.', has: (d) => d.has('did-save-run') },

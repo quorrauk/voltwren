@@ -10,6 +10,18 @@ export const HELP: Topic[] = [
   t('find', 'Find anything', `
 Press Ctrl+K, or the Search button, and type what you want. Try "upload", "servo", "bigger text" or the name of a project.
 Use the up and down arrows to choose, and Enter to open.`),
+  t('delete', 'Find or delete projects', `
+The Projects page lists everything you have made. Type in its search box to find one by name, board or language.
+1. Tick the projects you want to delete. "Select all" ticks everything on the page.
+1. Press Delete. Voltwren shows their names and asks first.
+They go to the Windows Recycle Bin. Open it, right-click a project's folder and choose Restore to get it back.`),
+  t('build', 'Build it yourself: learn by typing', `
+Open Learn. The first list starts with Hello, world and ends with you knowing all of Voltwren. You don't need a board or any parts.
+1. Pick a tutorial, name your project and choose a board.
+1. Type the marked lines. Capital letters, brackets and semicolons matter. Spaces and blank lines don't.
+1. Press "Check my typing" if the tick doesn't come. It tells you the line and what is wrong.
+1. Guess what the program will do, then press Run and see.
+Your place is kept. Open the project again and carry on.`),
   t('broken', 'Why isn\'t it working?', `
 Press "Why isn't it working?" at the top of a project. Voltwren checks these in order:
 1. The cable, the driver and the board.
@@ -165,6 +177,15 @@ Voltwren works this out for LEDs and for the pins that feed them. It doesn't che
   t('sheet', 'Print a build sheet', `
 Open More, then Print a build sheet. You get the parts to collect, each wire to tick off, the diagram, the sums and the code.
 To keep it as a file, pick "Microsoft Print to PDF" as the printer.`),
+  t('kicad', 'Send your wiring to KiCad', `
+KiCad is a free program for designing circuit boards (PCBs). Voltwren can give it a head start: a file called a netlist, which lists your parts and which legs join.
+1. Finish the Wiring tab first. The file is made from it.
+1. Open More, then Send to KiCad, and save the file.
+1. In KiCad, open the PCB editor. Choose File, then Import, then Netlist, and pick the file.
+1. Click to put the parts down. Thin lines show what must join.
+1. Now it's your design: move the parts, draw the tracks and the outline.
+Check before you order a board. Parts that look alike can have their holes in a different order, so hold the real part against a paper print at full size.
+An Uno becomes a shield that plugs on top of it. An ESP32 dev board becomes a row of holes for wires, because makers put its pins in different places. Voltwren doesn't add a power supply.`),
   t('libraries', 'Libraries', `
 A library is code that someone else wrote and shared. Search for one in the Libraries tab.
 Voltwren keeps the exact version you chose, so your project still works next year.
