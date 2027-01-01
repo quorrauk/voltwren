@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { address, blocks, chapter, MANUAL, picture, pieces, SECTIONS, target, type Block } from '../content/manual';
 import { manualAt } from '../state';
 import { best, score } from './Help';
@@ -35,8 +35,9 @@ export function Manual() {
   const at = manualAt.value ?? { file: 'README.md', id: '' }, c = chapter(at.file) ?? MANUAL[0]!, n = MANUAL.indexOf(c);
   const [q, setQ] = useState('');
   const box = useRef<HTMLDivElement>(null), first = useRef(true);
+  // With the new chapter, not after it, so that it never wipes what is typed next.
+  useLayoutEffect(() => setQ(''), [manualAt.value]);
   useEffect(() => {
-    setQ('');
     if (first.current && !at.id) { first.current = false; return; }
     first.current = false;
     // After the search results have gone.
