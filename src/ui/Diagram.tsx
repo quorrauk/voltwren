@@ -1,21 +1,28 @@
 import { BOARDS } from '../model/boards';
 import type { Diagram as Drawn } from '../model/diagram';
 import type { Board } from '../model/types';
+import { pulseTime, type Flow } from '../model/flow';
 import { settings } from '../state';
 
 export interface Probes { red: string; black: string; touch: (point: string) => void }
-/** The board, the parts and a numbered wire for each connection. With `pick`, each part is a button. With `probes`, each metal point is one. */
-export function Diagram({ d, board, picked, pick, probes }: { d: Drawn; board: Board; picked?: string | null; pick?: (id: string) => void; probes?: Probes }) {
+/** The board, the parts and a numbered wire for each connection. With `pick`, each part is a button. With `probes`, each metal point is one. With `flow`, current moves along the wires. */
+export function Diagram({ d, board, picked, pick, probes, flow }: { d: Drawn; board: Board; picked?: string | null; pick?: (id: string) => void; probes?: Probes; flow?: Record<string, Flow> }) {
   const spots = probes && [
     ...d.pins.map((q) => ({ at: `pin:${q.id}`, x: q.x, y: q.y, name: q.id })),
     ...d.boxes.flatMap((b) => b.rows.map((r, i) => ({ at: `part:${b.part.id}:${i}`, x: b.side === 'left' ? b.x + b.w : b.x, y: r.y, name: `${b.part.name}, ${r.label}` }))),
   ];
   return (
-    <svg class={`diagram ${settings.value.wirePatterns ? 'patterns' : ''}`} viewBox={`0 0 ${d.width} ${d.height}`} width={d.width} role={pick ? 'group' : 'img'} aria-label="Wiring diagram. The same connections are listed below.">
+    <svg class={`diagram ${flow ? 'flowing' : settings.value.wirePatterns ? 'patterns' : ''}`} viewBox={`0 0 ${d.width} ${d.height}`} width={d.width} role={pick ? 'group' : 'img'} aria-label="Wiring diagram. The same connections are listed below.">
       <rect x={d.board.x} y={d.board.y} width={d.board.w} height={d.board.h} rx="8" class={`pcb ${BOARDS[board].family}`} />
       <text class="board-name" x={d.board.x + d.board.w / 2} y={d.board.y + d.board.h / 2} text-anchor="middle">{BOARDS[board].short}</text>
       {d.wires.map((w) => <polyline key={`u${w.n}`} class="under" points={w.points.map((q) => q.join()).join(' ')} />)}
       {d.wires.map((w) => <polyline key={w.n} class={`wire ${w.colour} s${w.shade}`} points={w.points.map((q) => q.join()).join(' ')} />)}
+      {flow && d.wires.map((w) => {
+        const f = flow[w.key];
+        // The wire is drawn from the part to the board.
+        const way = f && (f.back ? w.points : [...w.points].reverse());
+        return f && way && <polyline key={`f${w.n}`} class="current" style={{ '--t': `${pulseTime(f.mA)}s`, '--w': `${Math.min(9, 4 + Math.log10(1 + f.mA) * 2)}px` }} points={way.map((q) => q.join()).join(' ')} />;
+      })}
       {d.pins.map((q, i) => <g key={i} class={q.used ? 'pin used' : 'pin'}><rect x={q.x - 4} y={q.y - 4} width="8" height="8" /><text x={q.side === 'left' ? q.x + 9 : q.x - 9} y={q.y + 4} text-anchor={q.side === 'left' ? 'start' : 'end'}>{q.id}</text></g>)}
       {d.boxes.map((b) => (
         <g key={b.part.id} class={`box ${picked === b.part.id ? 'picked' : ''}`} {...(pick ? {

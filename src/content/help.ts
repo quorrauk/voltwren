@@ -7,6 +7,40 @@ export interface Topic {
 const t = (id: string, title: string, body: string): Topic => ({ id, title, body: body.trim() });
 
 export const HELP: Topic[] = [
+  t('find', 'Find anything', `
+Press Ctrl+K, or the Search button, and type what you want. Try "upload", "servo", "bigger text" or the name of a project.
+Use the up and down arrows to choose, and Enter to open.`),
+  t('broken', 'Why isn\'t it working?', `
+Press "Why isn't it working?" at the top of a project. Voltwren checks these in order:
+1. The cable, the driver and the board.
+1. That your code builds.
+1. Mistakes that build but still go wrong, such as = where you meant ==.
+1. That the board has your newest version.
+1. That the pin list matches the code, and the voltages are safe.
+Fix the first thing it finds, then check again.
+If it finds nothing, it lists what to look at on your real circuit, because Voltwren can't see your wires.`),
+  t('along', 'Wire it up, step by step', `
+Open the Wire it up tab. It shows a breadboard with one leg or wire to add at a time. Press "Done, next" after each one.
+It keeps your place, so you can stop and come back. If you change the parts or pins, it starts again, because the holes may have moved.
+The pictures can't show every kind of part. Some displays and sensors have their pins in a different order, so go by the names printed on yours.`),
+  t('current', 'See the current move', `
+Open the Bench tab and press Run. The dots on the wires go from + to GND. Faster, fatter dots mean more current. The list below gives each part's current in milliamps (mA).
+LED figures are worked out from the volts and the resistor. Figures marked "about" are typical ones for that kind of part.`),
+  t('rewind', 'Go back to see what went wrong', `
+The simulator remembers up to the last minute. Drag the Rewind bar on the bench, or press "Change before" to jump to the last thing that changed.
+Everything on the bench goes back to that moment, and Voltwren says what changed.
+The program carries on while you look. Press "Back to now" to catch up.`),
+  t('twin', 'Live twin: copy your real board', `
+Turn a real knob, and the one on the screen turns too.
+1. Put your parts in the Wiring tab, with the right pins.
+1. Open the Bench tab, then "Live twin", and press "Add it to my code".
+1. Press Upload. The bench starts copying the board by itself.
+It works in Arduino C++ over the USB cable. It copies LEDs, buttons, dials, and light and temperature sensors.
+It shows what each pin is doing, not what the part is doing. If an LED is the wrong way round, the screen still shows it lit. That tells you to look at the LED, not the code.`),
+  t('notes', 'Share a project with its notes', `
+Write in the Notes tab how your project works and how to use it. Then open More and choose Share.
+Voltwren makes one file with your code, wiring, parts and notes. Your friend opens it and sees the notes first.
+Your log, photos, history and saved passwords stay on your computer.`),
   t('start', 'Start here', `
 You don't need a board to begin. The simulator runs your program on this computer.
 1. Open Learn and pick "Make a light blink".

@@ -18,7 +18,7 @@ export function check(p: Pick<Project, 'files' | 'wiring' | 'meta'>): Warning[] 
   const out: Warning[] = [];
   const add = (level: Warning['level'], text: string, part?: Part) => out.push({ level, text, part: part?.id });
   const used = findPins(p);
-  const code = Object.values(p.files).map((t) => strip(t, lang)).join('\n');
+  const code = Object.entries(p.files).filter(([f]) => f !== 'notes.txt').map(([, t]) => t).map((t) => strip(t, lang)).join('\n');
   const wifi = /\bWiFi\b|\bnetwork\b/.test(code);
   const taken = new Map<string, Part>();
 
@@ -142,7 +142,7 @@ export const BATTERIES = [
 
 /** A rough battery life in hours. `busy` is the share of the time the parts are on. */
 export function batteryHours(p: Pick<Project, 'wiring' | 'files' | 'meta'>, mah: number, busy: number): { milliamps: number; hours: number } {
-  const wifi = BOARDS[p.meta.board].family === 'esp32' && Object.values(p.files).some((t) => /\bWiFi\b|\bnetwork\b/.test(strip(t, p.meta.lang)));
+  const wifi = BOARDS[p.meta.board].family === 'esp32' && Object.entries(p.files).some(([f, t]) => f !== 'notes.txt' &&  /\bWiFi\b|\bnetwork\b/.test(strip(t, p.meta.lang)));
   const parts = p.wiring.parts.reduce((sum, x) => sum + drawOf(x), 0);
   const milliamps = Math.round(BOARDS[p.meta.board].draws + (wifi ? 80 : 0) + parts * busy);
   return { milliamps, hours: (mah * 0.8) / milliamps };

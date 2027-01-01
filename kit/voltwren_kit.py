@@ -253,7 +253,7 @@ def has_micropython(port):
 
 
 def copy_python(port, folder):
-    names = sorted(n for n in os.listdir(folder) if n.endswith(".py") or n.endswith(".txt"))
+    names = sorted(n for n in os.listdir(folder) if n.endswith(".py") or (n.endswith(".txt") and n != "notes.txt"))
     # main.py last, so an interrupted copy never starts a half-copied program
     names.sort(key=lambda n: n == "main.py")
     args = ["connect", port]

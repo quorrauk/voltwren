@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { core } from '../bridge';
+import { Comfort } from './Comfort';
 import { ask, attempt, backUp, change, lookForUpdate, say, settings, show } from '../state';
 
 export function SettingsPage() {
@@ -9,11 +10,7 @@ export function SettingsPage() {
       <h1>Settings</h1>
       <section class="card">
         <h2>How it looks</h2>
-        <label>Colours <select value={s.theme} onChange={(e) => change({ theme: e.currentTarget.value as 'auto' })}><option value="auto">Same as Windows</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-        <label class="slide"><span>Text size</span><input type="range" min={80} max={200} step={10} value={s.textSize} onChange={(e) => change({ textSize: Number(e.currentTarget.value) })} /><output>{s.textSize}%</output></label>
-        <label class="tick"><input type="checkbox" checked={s.easyFont} onChange={(e) => change({ easyFont: e.currentTarget.checked })} /> Use OpenDyslexic, a font some people with dyslexia prefer</label>
-        <label class="tick"><input type="checkbox" checked={s.wirePatterns} onChange={(e) => change({ wirePatterns: e.currentTarget.checked })} /> Give each wire a line pattern as well as a colour</label>
-        <label class="tick"><input type="checkbox" checked={s.lessMotion} onChange={(e) => change({ lessMotion: e.currentTarget.checked })} /> Less movement on screen</label>
+        <Comfort />
       </section>
       <Secrets />
       <Backup />

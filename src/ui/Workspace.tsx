@@ -4,10 +4,14 @@ import { core } from '../bridge';
 import { BOARD_LIST, BOARDS, samePins } from '../model/boards';
 import { mainFile } from '../model/types';
 import {
-  ask, attempt, backToWorking, boardLine, boardName, checkBoard, create, edit, file, findPorts, goTo, leave, lesson, messages, page, port, ports, printing, problems, project, run, running, save, say,
+  ask, attempt, backToWorking, boardLine, boardName, checkBoard, create, diagnose, edit, file, findings, findPorts, goTo, leave, lesson, messages, page, port, ports, printing, problems, project, run, running, save, say,
   status, stepping, stop, tab, twin, unsaved, upload, warnings, type Tab,
 } from '../state';
-import { ColourSwitch } from './App';
+import { ColourSwitch, FindButton } from './App';
+import { AlongPanel } from './Along';
+import { DoctorPanel } from './Doctor';
+import { NotesPanel } from './Notes';
+import { NOTES } from '../content/ready';
 import { Bench } from './Bench';
 import { Editor, explainWord, tidy } from './Editor';
 import { HelpPanel } from './Help';
@@ -28,9 +32,10 @@ export function Workspace() {
     void findPorts();
   }, []);
   const tabs: [Tab, string][] = [
-    ...(lesson.value ? [['lesson', 'Lesson'] as [Tab, string]] : []), ['bench', 'Bench'], ['wiring', 'Wiring'],
+    ...(lesson.value ? [['lesson', 'Lesson'] as [Tab, string]] : []), ['bench', 'Bench'], ['wiring', 'Wiring'], ['along', 'Wire it up'],
+    ...(tab.value === 'doctor' || findings.value ? [['doctor', 'Why isn\'t it working?'] as [Tab, string]] : []),
     ...(tab.value === 'lights' || p.wiring.parts.some((x) => x.kind === 'strip') ? [['lights', 'Lights'] as [Tab, string]] : []),
-    ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries'] as [Tab, string]] : []), ...(canTalk(p.meta) && (tab.value === 'talk' || talks(p.files)) ? [['talk', 'Two boards'] as [Tab, string]] : []), ...(tab.value === 'wireless' || isWireless(p.files) ? [['wireless', 'Wireless'] as [Tab, string]] : []), ['history', 'History'], ['log', 'Log'], ['help', 'Help'],
+    ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries'] as [Tab, string]] : []), ...(canTalk(p.meta) && (tab.value === 'talk' || talks(p.files)) ? [['talk', 'Two boards'] as [Tab, string]] : []), ...(tab.value === 'wireless' || isWireless(p.files) ? [['wireless', 'Wireless'] as [Tab, string]] : []), ['notes', 'Notes'], ['history', 'History'], ['log', 'Log'], ['help', 'Help'],
   ];
   const wrong = warnings.value.filter((w) => w.level !== 'care').length;
   return (
@@ -46,7 +51,9 @@ export function Workspace() {
           </label>
         )}
         <button disabled={busy !== 'no' && busy !== 'running'} onClick={() => void checkBoard(port.value)}>Check board</button>
-        <ColourSwitch />
+        <button onClick={() => { tab.value = 'doctor'; void diagnose(); }} disabled={busy !== 'no' && busy !== 'running'}>Why isn't it working?</button>
+        <FindButton small />
+        <ColourSwitch small />
         <Menu />
         {twin.value && busy === 'no' && <p class="offer">Your board looks like an {boardName(twin.value)}. It takes the same code and wiring. <button onClick={() => edit({ meta: { ...p.meta, board: twin.value! } })}>Change this project to {boardName(twin.value)}</button></p>}
       </header>
@@ -80,7 +87,7 @@ export function Workspace() {
           ))}
         </div>
         <div id="tab-body" class="tab-body" role="tabpanel" aria-labelledby={`tab-${tab.value}`} tabIndex={0}>
-          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'talk' ? <TalkPanel key={p.slug} /> : tab.value === 'lights' ? <LightsPanel key={p.slug} /> : tab.value === 'wireless' ? <WirelessPanel key={p.slug} /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
+          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'along' ? <AlongPanel key={p.slug} /> : tab.value === 'doctor' ? <DoctorPanel /> : tab.value === 'notes' ? <NotesPanel key={p.slug} /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'talk' ? <TalkPanel key={p.slug} /> : tab.value === 'lights' ? <LightsPanel key={p.slug} /> : tab.value === 'wireless' ? <WirelessPanel key={p.slug} /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
             : tab.value === 'log' ? <LogPanel key={p.slug} /> : tab.value === 'help' ? <HelpPanel /> : <Bench />}
         </div>
       </section>
@@ -93,7 +100,7 @@ export function Workspace() {
 function Files() {
   const p = project.value!;
   const main = mainFile(p.meta.lang);
-  const names = Object.keys(p.files).sort((a, b) => (a === main ? -1 : b === main ? 1 : a.localeCompare(b)));
+  const names = Object.keys(p.files).filter((n) => n !== NOTES).sort((a, b) => (a === main ? -1 : b === main ? 1 : a.localeCompare(b)));
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const ok = /^[A-Za-z_][\w-]{0,40}\.(ino|cpp|h|py|txt)$/.test(name) && !(name in p.files);
@@ -138,7 +145,7 @@ function Menu() {
           const text = [
             w.maybePatent ? 'You marked this as a possible invention. In most countries, showing it to people who haven\'t agreed to keep it secret can stop you getting a patent. Talk to a patent attorney first.' : '',
             w.secrets.length ? `These lines look like they hold a password or key: ${w.secrets.join('; ')}. Move them to Secrets first.` : '',
-            'The file holds your code, wiring and parts. Your log, saved readings and history stay here.',
+            'The file holds your code, wiring, parts and notes. Your log, saved readings and history stay here.',
           ].filter(Boolean).join('\n\n');
           const risky = w.maybePatent || w.secrets.length > 0;
           if (!(await ask({ title: 'Share this project', body: text, yes: risky ? 'Share anyway' : 'Save the file', no: 'Cancel', danger: risky }))) return;

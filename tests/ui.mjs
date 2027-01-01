@@ -15,6 +15,7 @@ const write = async (text) => { await code().click(); await page.keyboard.press(
 const steer = (o) => page.evaluate((x) => Object.assign(window.fake.steer, x), o);
 
 // A C++ lesson, start to finish.
+await page.waitForSelector('.side');
 await steer({ hex: { '*': await hexOf('learn-button') } });
 await lesson('Learn', '3. Use a button');
 check('the lesson explains its lines', (await page.locator('.lines li').count()) > 10);
@@ -97,7 +98,7 @@ await home();
 // Colour strips, the OLED and tilt, in the real simulator.
 for (const [title, name, id] of [['Rainbow light strip', 'sample-rainbow', 'strip-lights'], ['Light meter on a small screen', 'sample-oled', 'oled'], ['Spirit level with lights', 'sample-level', 'strip-lights']]) {
   await steer({ hex: { '*': await hexOf(name) } });
-  await lesson('Samples', title);
+  await lesson('Ready-made projects', title);
   await button('Run').click();
   await tab('Bench');
   const lit = () => page.locator(`canvas.${id}`).evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && Math.max(d[i], d[i + 1], d[i + 2]) > 110) n++; return n; });

@@ -62,6 +62,13 @@ export class Uno {
     new AVREEPROM(cpu, new EEPROMMemoryBackend(1024), eepromConfig);
     this.adc = new AVRADC(cpu, adcConfig);
     this.usart = new AVRUSART(cpu, usart0Config, HZ);
+    // avr8js forgets that it is ready to send when a program calls Serial.begin() a second time. A real chip doesn't.
+    const settings = cpu.writeHooks[usart0Config.UCSRA]!, READY = 0xa0;
+    cpu.writeHooks[usart0Config.UCSRA] = (value, old, at, mask) => {
+      settings(value, old, at, mask);
+      cpu.data[usart0Config.UCSRA]! |= old & READY;
+      return true;
+    };
     this.usart.onByteTransmit = (b) => this.onSerial(b);
     this.usart.onRxComplete = () => {
       this.waiting = false;

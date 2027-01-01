@@ -5,7 +5,7 @@ import type { Board, Meta, Part, Project } from '../model/types';
 import { DISPLAY_H } from './helpers';
 
 /** Pins that are safe to use on each board, best first. */
-const PINS: Record<Board, { on: string[]; fade: string[]; read: string[] }> = {
+export const PINS: Record<Board, { on: string[]; fade: string[]; read: string[] }> = {
   uno: { on: ['7', '4', '2', '8'], fade: ['9', '6', '5'], read: ['A0', 'A1'] },
   unor4: { on: ['7', '4', '2', '8'], fade: ['9', '6', '5'], read: ['A0', 'A1'] },
   esp32: { on: ['18', '19', '23', '27'], fade: ['25', '26', '32'], read: ['34', '35'] },
@@ -24,16 +24,16 @@ export interface Starter {
   make: (b: Board, called: string) => Made;
 }
 
-const part = (kind: string, name: string, pins: Record<string, string>, options?: Record<string, string>): Part => ({ id: `${kind}-${Object.values(pins)[0]}`, kind, name, pins, ...(options ? { options } : {}) });
-const led = (b: Board, colour: string, name: string, pin: string): Part => {
+export const part = (kind: string, name: string, pins: Record<string, string>, options?: Record<string, string>): Part => ({ id: `${kind}-${Object.values(pins)[0]}`, kind, name, pins, ...(options ? { options } : {}) });
+export const led = (b: Board, colour: string, name: string, pin: string): Part => {
   const p = part('led', name, { signal: pin }, { colour });
   p.options!.ohms = String(Math.max(220, goodOhms(p, b)));
   return p;
 };
-const volts = (b: Board) => (BOARDS[b].volts === 5 ? '5' : '3.3');
-const most = (b: Board) => BOARDS[b].adcMax;
+export const volts = (b: Board) => (BOARDS[b].volts === 5 ? '5' : '3.3');
+export const most = (b: Board) => BOARDS[b].adcMax;
 const i2c = (b: Board) => ({ sda: BOARDS[b].i2c.sda, scl: BOARDS[b].i2c.scl });
-const lines = (...l: string[]) => l.join('\n') + '\n';
+export const lines = (...l: string[]) => l.join('\n') + '\n';
 const colourIn = (name: string) => (/\b(probably )?(red|orange|yellow|green|blue|white)\b/i.exec(name)?.[2] ?? 'red').toLowerCase();
 
 /** A sensor that says yes or no on one wire. */
