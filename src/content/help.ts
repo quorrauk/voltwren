@@ -10,6 +10,11 @@ export const HELP: Topic[] = [
   t('find', 'Find anything', `
 Press Ctrl+K, or the Search button, and type what you want. Try "upload", "servo", "bigger text" or the name of a project.
 Use the up and down arrows to choose, and Enter to open.`),
+  t('delete', 'Find or delete projects', `
+The Projects page lists everything you have made. Type in its search box to find one by name, board or language.
+1. Tick the projects you want to delete. "Select all" ticks everything on the page.
+1. Press Delete. Voltwren shows their names and asks first.
+They go to the Windows Recycle Bin. Open it, right-click a project's folder and choose Restore to get it back.`),
   t('broken', 'Why isn\'t it working?', `
 Press "Why isn't it working?" at the top of a project. Voltwren checks these in order:
 1. The cable, the driver and the board.

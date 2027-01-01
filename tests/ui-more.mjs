@@ -5,6 +5,7 @@ const { page, errors, close } = await openApp();
 const button = (name) => page.getByRole('button', { name, exact: true });
 const status = () => page.locator('.status').textContent();
 const tab = (name) => page.getByRole('tab', { name }).click();
+const text = (q) => page.locator(q).textContent();
 const body = () => page.locator('.tab-body').textContent();
 const steer = (o) => page.evaluate((x) => Object.assign(window.fake.steer, x), o);
 const calls = () => page.evaluate(() => window.fake.calls);
@@ -96,6 +97,28 @@ check('the show goes into the project', await until(async () => page.evaluate(()
 const made = (await calls()).filter((c) => c === 'backup').length;
 await button('All projects').click(); await page.waitForSelector('.side');
 check('leaving a project backs it up', await until(async () => (await calls()).filter((c) => c === 'backup').length > made));
+
+// Finding projects, and deleting several at once.
+const list = page.locator('.pickable');
+const find = page.getByLabel('Search your projects');
+const had2 = await list.count();
+check('the projects are listed', had2 >= 2, String(had2));
+await find.fill('neck esp32');
+check('the search box finds a project', await until(async () => (await list.count()) === 1 && /Necklace/.test(await list.textContent())));
+await page.getByLabel('Select Necklace').check();
+await find.fill('zzz');
+check('it says when nothing matches', await until(async () => /No project matches/.test(await text('.page'))));
+await find.fill('');
+await page.getByLabel('Select Bracelet').check();
+await shot('projects');
+await button('Delete 2…').click();
+check('it names what goes', await until(async () => /Necklace/.test(await text('dialog')) && /Bracelet/.test(await text('dialog')) && /Recycle Bin/.test(await text('dialog'))));
+await shot('delete');
+await button('Keep them').click();
+check('saying no keeps them', (await list.count()) === had2);
+await button('Delete 2…').click(); await button('Move all 2').click();
+check('saying yes moves them all', await until(async () => (await list.count()) === had2 - 2 && /Moved 2 projects/.test(await text('.toast'))));
+check('and nothing else', await page.evaluate((n) => window.fake.projects.size === n, had2 - 2));
 
 const real = errors.filter((e) => !/^Applying inline style/.test(e));
 check('no errors behind the scenes', real.length === 0, real.slice(0, 5).join(' | '));
