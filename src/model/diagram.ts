@@ -5,6 +5,8 @@ import type { Board, Part, Wiring } from './types';
 
 export interface Wire {
   n: number;
+  /** The part's id and which of its connections this is. */
+  key: string;
   part: string;
   from: string;
   /** The board pin. */
@@ -83,7 +85,7 @@ export function layOut(w: Wiring, board: Board): Diagram {
           over++;
           points = [from, [lx, from[1]], [lx, ty], [far, ty], [far, target], [edge, target]];
         }
-        wires.push({ n: wires.length + 1, part: p.name, from: c.label, to: c.to, via: c.via, colour: power ? 'red' : gnd ? 'black' : 'signal', shade: wires.filter((q) => q.colour === 'signal').length % 5, points });
+        wires.push({ n: wires.length + 1, key: `${p.id}:${i}`, part: p.name, from: c.label, to: c.to, via: c.via, colour: power ? 'red' : gnd ? 'black' : 'signal', shade: wires.filter((q) => q.colour === 'signal').length % 5, points });
       });
       y += h + 14;
     }

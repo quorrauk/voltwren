@@ -19,6 +19,7 @@ export function Home() {
       <header class="row">
         <h1>Projects</h1>
         <button class="go" onClick={() => setMaking(true)}>New project</button>
+        <button onClick={() => (page.value = 'guide')}>First-run guide</button>
         <button onClick={() => void openShared()}>Open a shared project</button>
       </header>
       {backupTrouble.value ? <p class="bad" role="status">Your projects could not be backed up. {backupTrouble.value}</p>
@@ -30,7 +31,8 @@ export function Home() {
           <p>Your first program takes about five minutes. You don't need a board: it runs on this computer.</p>
           <div class="row">
             <button class="go" onClick={() => void openLesson(first)}>Start the first lesson</button>
-            <button onClick={() => (page.value = 'samples')}>Look at samples</button>
+            <button onClick={() => (page.value = 'guide')}>I have a board: guide me</button>
+            <button onClick={() => (page.value = 'samples')}>Ready-made projects</button>
           </div>
         </section>
       )}

@@ -7,7 +7,9 @@
 | Injected page code | A strict content policy. The screens never insert text as HTML. They have no internet access. |
 | A harmful Python program in the simulator | It runs in its own worker with no way to reach the app, your files or the internet. The tests try 11 ways out. |
 | A harmful library | Exact versions, from the PlatformIO registry only. Scripts that run after download are off. A build script, or a setting that can run a command, needs your yes, and you see it first. If it changes, Voltwren asks again. |
-| A harmful shared project | Only code, wiring and parts are read. Unknown settings are refused, unpacking has limits, and nothing runs until you press Run. A project you double-click in Windows goes through the same checks. The screens can't name the file: the core takes one full path to a `.voltwren` file from Windows, and nothing else. |
+| A harmful shared project | Only code, wiring, parts and notes are read. Unknown settings are refused, unpacking has limits, and nothing runs until you press Run. A project you double-click in Windows goes through the same checks. The screens can't name the file: the core takes one full path to a `.voltwren` file from Windows, and nothing else. |
+| Harmful text in a shared project's notes | The screens show it as plain text. |
+| A board that sends false live twin reports | The bench takes only pin names from that board and short numbers, and uses them for the picture. |
 | A harmful pin map for the simulator | The core accepts only numbers from two fixed lists, each used once, before it writes them into code. |
 | Someone else on the Wi-Fi changes a board's code | Each computer makes its own random password for wireless uploads. Windows Credential Manager holds it. The core gives it to the sender through the environment, never in a command. Uploads go only to private home network addresses. |
 | A harmful parts file | You pick the file. Only names and describing words come in, cut short and limited in number, and the screens show them as text. |

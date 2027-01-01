@@ -7,7 +7,7 @@ export function install() {
   const kept = new Map<string, { k: Kept; p: Project }[]>();
   const runs = new Map<string, Map<string, string>>();
   const logs = new Map<string, Log>();
-  let settings = { theme: 'light', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, autoBackup: true, autoUpdate: true, done: [], parts: [], who: '' } as Awaited<ReturnType<Bridge['getSettings']>>;
+  let settings = { theme: 'light', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, roomy: false, autoBackup: true, autoUpdate: true, done: [], parts: [], who: '' } as Awaited<ReturnType<Bridge['getSettings']>>;
   let secrets: string[] = [], ready = false, folder: string | null = null, n = 0;
   const calls: string[] = [];
   const copy = <T>(x: T): T => structuredClone(x);

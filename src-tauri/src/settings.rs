@@ -15,6 +15,8 @@ pub struct Settings {
     pub easy_font: bool,
     pub wire_patterns: bool,
     pub less_motion: bool,
+    /// More space between lines and letters.
+    pub roomy: bool,
     /// Back up changed projects without being asked, once backups are set up.
     pub auto_backup: bool,
     /// Look for a new version when the app starts.
@@ -35,6 +37,7 @@ impl Default for Settings {
             easy_font: false,
             wire_patterns: true,
             less_motion: false,
+            roomy: false,
             auto_backup: true,
             auto_update: true,
             done: vec![],

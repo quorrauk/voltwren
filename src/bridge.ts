@@ -9,6 +9,7 @@ export interface Settings {
   easyFont: boolean;
   wirePatterns: boolean;
   lessMotion: boolean;
+  roomy: boolean;
   autoBackup: boolean;
   autoUpdate: boolean;
   done: string[];

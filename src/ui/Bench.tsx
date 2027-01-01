@@ -7,15 +7,16 @@ import type { Strain } from '../model/sums';
 import type { Board, Part } from '../model/types';
 import type { Pins, Shown } from '../sim/types';
 import { ownLight, partDoing, startValue, type Bench as Values, type Doing } from '../sim/world';
-import { bench, shown, pins, project, running, setBench, strain, tab } from '../state';
+import { bench, mirrored, rewound, shown, pins, project, running, setBench, strain, tab } from '../state';
 import { Graph } from './Graph';
+import { Current, Rewind, Twin } from './Live';
 import { Meter } from './Meter';
 import { StepPanel } from './Steps';
 import { hasSums, SumsCard } from './Sums';
 
 /** One simulated board and its parts. There are two of them while two boards talk. */
 export interface Stage { board: () => Board; bench: Signal<Values>; pins: Signal<Pins>; shown: Signal<Shown>; strain: Signal<Strain[]>; on: () => boolean; set: (id: string, value: number) => void }
-const MAIN: Stage = { board: () => project.value!.meta.board, bench, pins, shown, strain, on: () => running.value === 'running', set: setBench };
+const MAIN: Stage = { board: () => project.value!.meta.board, bench, pins, shown, strain, on: () => running.value === 'running' || mirrored.value || rewound.value !== null, set: setBench };
 const StageHere = createContext(MAIN);
 
 /** The board and a card for each part. */
@@ -46,12 +47,16 @@ export function Bench() {
   return (
     <>
       <StepPanel />
+      {mirrored.value && <Twin />}
+      <Rewind />
       <Cards parts={parts} />
       <div class="row">
         <button onClick={() => (tab.value = 'wiring')}>{parts.length ? 'Change parts' : 'Add parts'}</button>
         {parts.some((x) => x.kind === 'buzzer') && <label class="tick"><input type="checkbox" checked={sound} onChange={(e) => setSound(e.currentTarget.checked)} /> Play the buzzer's sound</label>}
       </div>
+      <Current />
       <Meter />
+      {!mirrored.value && <Twin />}
       <Graph />
     </>
   );

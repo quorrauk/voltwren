@@ -4,9 +4,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { expect, it } from 'vitest';
 import { TALK_H } from '../src/content/talk';
+import { addTwin } from '../src/content/twin';
 import { addWireless } from '../src/content/wireless';
 import { withStops } from '../src/model/steps';
-import type { Board } from '../src/model/types';
+import type { Board, Part, Project } from '../src/model/types';
 
 /** Says OK only after it has stopped, waited and gone on again, many times over. */
 const STEP = `#include <Arduino.h>
@@ -60,6 +61,21 @@ void loop() {
   delay(200);
 }
 `;
+/** Builds the live twin for an ESP32, with one pin of each kind. */
+const TWIN = `void setup() {
+  Serial.begin(115200);
+  pinMode(D5, OUTPUT);
+  pinMode(D4, INPUT_PULLUP);
+  delay(300);
+}
+
+void loop() {
+  analogWrite(D5, 100);
+  Serial.println("SELF-TEST OK");
+  delay(200);
+}
+`;
+const TWIN_PARTS = [['a', 'led', 'D5'], ['b', 'button', 'D4'], ['c', 'dial', 'A0']].map(([id, kind, signal]) => ({ id, kind, name: id, pins: { signal } })) as Part[];
 const project = (name: string, board: Board, files: Record<string, string>): Record<string, string> => ({
   'voltwren.json': `${JSON.stringify({ name, board, lang: 'cpp' })}\n`,
   'wiring.json': '{"parts": []}\n',
@@ -69,6 +85,7 @@ const project = (name: string, board: Board, files: Record<string, string>): Rec
 it.each([
   ['step', project('Self test step', 'esp32', withStops({ 'main.ino': STEP })!.files)],
   ['talk', project('Self test talk', 'xiao', { 'main.ino': TALK, 'talk.h': TALK_H })],
+  ['twin', project('Self test twin', 'xiao', addTwin({ slug: '', meta: { name: '', board: 'xiao', lang: 'cpp' } as Project['meta'], wiring: { parts: TWIN_PARTS }, files: { 'main.ino': TWIN } })!)],
   ['wireless', project('Self test wireless', 'xiao', addWireless({ 'main.ino': WIRELESS }, 'self-test')!)],
 ])('keeps the "%s" project up to date', (dir, files) => {
   for (const [name, text] of Object.entries(files)) {

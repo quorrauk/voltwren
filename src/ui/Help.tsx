@@ -1,7 +1,7 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { COMMANDS, commandFor, type Command } from '../content/commands';
 import { HELP, type Topic } from '../content/help';
-import { explained, project } from '../state';
+import { explained, helpTopic, project } from '../state';
 
 function Body({ text }: { text: string }) {
   const out = [];
@@ -30,14 +30,16 @@ export const CommandView = ({ c }: { c: Command }) => (
   </article>
 );
 
-const score = (words: string[], title: string, text: string) => {
+export const score = (words: string[], title: string, text: string) => {
   const t = title.toLowerCase(), b = text.toLowerCase();
   return words.every((w) => t.includes(w) || b.includes(w)) ? words.reduce((n, w) => n + (t === w ? 9 : t.includes(w) ? 4 : 1), 0) : 0;
 };
-const best = <T,>(all: T[], f: (x: T) => number) => all.map((x) => [f(x), x] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
+export const best = <T,>(all: T[], f: (x: T) => number) => all.map((x) => [f(x), x] as const).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).map(([, x]) => x);
 
 export function Help({ lang }: { lang?: 'cpp' | 'python' }) {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(helpTopic.value ?? '');
+  // Search everything can open this page on one topic.
+  useEffect(() => { if (helpTopic.value !== null) { setQ(helpTopic.value); helpTopic.value = null; } }, [helpTopic.value]);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const topics = words.length ? best(HELP, (t) => score(words, t.title, t.body)) : HELP;
   const commands = words.length ? best(COMMANDS.filter((c) => !lang || c.lang === lang), (c) => score(words, c.name, `${c.use} ${c.what}`)) : [];

@@ -12,17 +12,20 @@ import { cppProblems, pythonProblem, type Problem } from './model/errors';
 import { Readings } from './model/readings';
 import { withStops, type At, type Stepped } from './model/steps';
 import { strains, type Strain } from './model/sums';
+import { Tape } from './model/tape';
+import { traps, type Finding } from './model/doctor';
+import { hasTwin, readTwin, takeTwin, twinHeader } from './content/twin';
 import { mainFile, type Board, type Meta, type Project, type Wiring } from './model/types';
 import { runTest, startEsp32, startPython, startUno, type Engine, type Hear } from './sim/engines';
 import { DARK, type Pins, type Shown } from './sim/types';
 import { partDoing, standInPins, startValue, toInputs, type Bench } from './sim/world';
 
-export type Page = 'home' | 'learn' | 'bugs' | 'samples' | 'parts' | 'badges' | 'help' | 'settings' | 'project';
-export type Tab = 'lesson' | 'bench' | 'wiring' | 'lights' | 'talk' | 'wireless' | 'libraries' | 'history' | 'log' | 'help';
+export type Page = 'home' | 'learn' | 'bugs' | 'samples' | 'parts' | 'badges' | 'help' | 'settings' | 'guide' | 'project';
+export type Tab = 'lesson' | 'bench' | 'wiring' | 'lights' | 'talk' | 'wireless' | 'libraries' | 'history' | 'log' | 'help' | 'along' | 'notes' | 'doctor';
 
 export const page = signal<Page>('home');
 export const tab = signal<Tab>('bench');
-export const settings = signal<Settings>({ theme: 'auto', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, autoBackup: true, autoUpdate: true, done: [], parts: [], who: '' });
+export const settings = signal<Settings>({ theme: 'auto', textSize: 100, easyFont: false, wirePatterns: true, lessMotion: false, roomy: false, autoBackup: true, autoUpdate: true, done: [], parts: [], who: '' });
 export const project = signal<Project | null>(null);
 export const file = signal('');
 export const unsaved = signal(false);
@@ -62,6 +65,8 @@ export const helpTopic = signal<string | null>(null);
 export const goTo = signal<{ file: string; line: number; n: number } | null>(null);
 /** What is laid out for the printer, if anything. */
 export const printing = signal<'code' | 'sheet' | null>(null);
+/** True while the "search everything" box is open. */
+export const searching = signal(false);
 export const toast = signal<string | null>(null);
 
 export const lesson = computed<Lesson | undefined>(() => lessonById(project.value?.meta.lesson));
@@ -125,6 +130,7 @@ export function edit(p: Partial<Pick<Project, 'files' | 'wiring' | 'meta'>>) {
   saveTimer = window.setTimeout(() => save(), 800);
 }
 export const setWiring = (wiring: Wiring) => {
+  backToNow();
   edit({ wiring });
   engine?.set(inputsNow());
 };
@@ -142,7 +148,7 @@ export async function save(): Promise<boolean> {
   }
 }
 
-export function show(p: Project) {
+export function show(p: Project, on: Page = 'project') {
   stop();
   project.value = p;
   file.value = mainFile(p.meta.lang);
@@ -158,7 +164,8 @@ export function show(p: Project) {
   clearOutput();
   status.value = { text: 'Ready.' };
   tab.value = lessonById(p.meta.lesson) ? 'lesson' : 'bench';
-  page.value = 'project';
+  page.value = on;
+  findings.value = null;
 }
 export async function leave() {
   if (!(await save())) {
@@ -171,8 +178,11 @@ export async function leave() {
   page.value = 'home';
   void backUp();
 }
-export const create = (meta: Meta, wiring: Wiring, files: Record<string, string>) =>
-  attempt('The project was not made', async () => show(await core.createProject(meta, wiring, files)));
+export const create = (meta: Meta, wiring: Wiring, files: Record<string, string>, on?: Page) =>
+  attempt('The project was not made', async () => {
+    if (project.value && unsaved.value) await save();
+    show(await core.createProject(meta, wiring, files), on);
+  });
 export async function openLesson(l: Lesson) {
   const have = (await core.listProjects().catch(() => [])).find((x) => x.meta.lesson === l.id);
   if (have) {
@@ -239,26 +249,75 @@ const inputsNow = () => {
   return toInputs(p.wiring.parts, bench.value, p.meta.board);
 };
 export function setBench(id: string, value: number) {
+  backToNow();
   bench.value = { ...bench.value, [id]: value };
   engine?.set(inputsNow());
 }
 function clearOutput() {
   serial.value = '';
   half = '';
+  lastLine = '';
   readings.value = new Readings();
   readingsTick.value++;
   pins.value = {};
   shown.value = DARK;
   strain.value = [];
+  tape.clear();
+  held = null;
+  rewound.value = null;
+  tapeTick.value++;
 }
 /** Works out what the program is doing to the parts, the way a real circuit would feel it. */
-function feel() {
-  const p = project.value;
-  if (!p) return;
-  const burnt = strain.value.filter((s) => s.level === 'burnt');
+function felt(p: Project, now: Pins, was: Strain[]): Strain[] {
+  const burnt = was.filter((s) => s.level === 'burnt');
   const left = p.wiring.parts.filter((x) => !burnt.some((s) => s.part === x.id));
-  const now = [...burnt, ...strains(left, p.meta.board, (x) => partDoing(x, pins.value, p.meta.board).bright ?? 0)];
-  if (now.map((s) => s.text).join() !== strain.value.map((s) => s.text).join()) strain.value = now;
+  const next = [...burnt, ...strains(left, p.meta.board, (x) => partDoing(x, now, p.meta.board).bright ?? 0)];
+  return next.map((s) => s.text).join() === was.map((s) => s.text).join() ? was : next;
+}
+
+// ---- rewind
+
+export const tape = new Tape();
+/** Goes up now and then as the tape grows. */
+export const tapeTick = signal(0);
+/** The frame on the screen while the person looks back, or null for now. */
+export const rewound = signal<number | null>(null);
+/** What is really going on, while the screen shows the past. */
+let held: { pins: Pins; shown: Shown; bench: Bench; strain: Strain[] } | null = null;
+let lastLine = '', ticked = 0;
+export function rewindTo(i: number) {
+  const f = tape.frames[i];
+  if (!f) return;
+  held ??= { pins: pins.value, shown: shown.value, bench: bench.value, strain: strain.value };
+  rewound.value = i;
+  pins.value = f.pins;
+  shown.value = f.shown;
+  bench.value = f.bench;
+  strain.value = f.strain;
+}
+export function backToNow() {
+  if (!held) return;
+  pins.value = held.pins;
+  shown.value = held.shown;
+  bench.value = held.bench;
+  strain.value = held.strain;
+  held = null;
+  rewound.value = null;
+}
+/** Takes in what the simulator shows now. */
+function took(p: Project, s: Pins, d: Shown, stopped?: string) {
+  const now = held ?? { pins: s, shown: d, bench: bench.value, strain: strain.value };
+  now.pins = s;
+  now.shown = d;
+  now.strain = felt(p, s, now.strain);
+  // The tape stands still while the person looks back along it.
+  if (held) return;
+  pins.value = s;
+  shown.value = d;
+  strain.value = now.strain;
+  const ms = performance.now() - began;
+  tape.add({ ms, pins: s, shown: d, bench: now.bench, strain: now.strain, said: lastLine, stopped });
+  if (stopped || ms - ticked > 250 || ms < ticked) { ticked = ms; tapeTick.value++; }
 }
 
 const KEEP_TEXT = 60_000;
@@ -268,6 +327,7 @@ export function heard(text: string, ms = performance.now() - began) {
   serial.value = all.length > KEEP_TEXT ? all.slice(all.indexOf('\n', all.length - KEEP_TEXT * 0.8) + 1) : all;
   const lines = (half + text).split('\n');
   half = lines.pop()!.slice(-1000);
+  lastLine = lines.findLast((l) => l.trim())?.trim().slice(0, 200) ?? lastLine;
   let any = false;
   for (const l of lines) wirelessAt.value = /^Wireless uploads are ready at ((?:\d{1,3}\.){3}\d{1,3})\s*$/.exec(l)?.[1] ?? wirelessAt.value;
   for (const l of lines) any = readings.value.add(ms / 1000, l) || any;
@@ -366,9 +426,7 @@ export async function run(steps = false) {
         status.value = { text: p.meta.board === 'esp32' || p.meta.board === 'uno' ? 'Running in the simulator.' : `Running in the simulator, on ${BOARDS[p.meta.board].family === 'uno' ? 'an older Uno' : 'an original ESP32'} standing in for your board.` };
       },
       state: (s, d) => {
-        pins.value = s;
-        shown.value = d;
-        feel();
+        if (project.value?.slug === p.slug) took(project.value, s, d);
       },
       at: (at) => {
         const s = stepping.value;
@@ -382,6 +440,8 @@ export async function run(steps = false) {
         stepping.value = null;
         clearTimeout(worked);
         running.value = 'no';
+        if (error && project.value?.slug === p.slug) took(project.value, held?.pins ?? pins.value, held?.shown ?? shown.value, error.trim().split('\n').at(-1)!.slice(0, 200));
+        tapeTick.value++;
         if (!error) return void (status.value = { text: p.meta.lang === 'python' && status.value.text !== 'Stopped.' ? 'The program finished.' : 'Stopped.' });
         const problem = p.meta.lang === 'python' ? pythonProblem(error) : null;
         if (problem) problems.value = [problem];
@@ -484,6 +544,27 @@ export async function checkWork() {
 
 // ---- the real board
 
+/** True while a real board is telling Voltwren what its pins are doing. */
+export const mirrored = signal(false);
+let twinRest = '', quiet = 0;
+/** Takes the live twin's reports out of what the board sent, and puts them on the bench. */
+function fromBoard(text: string): string {
+  const got = takeTwin(twinRest + text), p = project.value;
+  twinRest = got.rest;
+  if (!p || !got.reports.length || running.value === 'running') return got.text;
+  for (const r of got.reports) {
+    const now = readTwin(p, r);
+    pins.value = { ...pins.value, ...now.pins };
+    bench.value = { ...bench.value, ...now.bench };
+  }
+  mirrored.value = true;
+  clearTimeout(quiet);
+  quiet = window.setTimeout(() => (mirrored.value = false), 3000);
+  return got.text;
+}
+/** What went on the board last, in this sitting. */
+let onBoard: { slug: string; files: Project['files'] } | null = null;
+
 /** When each port was last there. A board leaves for a moment as it restarts, and that isn't news. */
 let seen: Map<string, number> | null = null;
 const AWAY = 15_000;
@@ -501,6 +582,13 @@ export async function findPorts() {
     port.value = (ports.value.find((x) => x.likely === project.value?.meta.board) ?? ports.value[0])?.name ?? null;
   }
 }
+/** Keeps twin.h in step with the pin list. */
+function freshenTwin() {
+  const p = project.value;
+  if (!p || !hasTwin(p.files)) return;
+  const text = twinHeader(p);
+  if (p.files['twin.h'] !== text) edit({ files: { ...p.files, 'twin.h': text } });
+}
 export async function upload(installMicropython = false): Promise<void> {
   const p = project.value;
   if (!p) return;
@@ -511,6 +599,7 @@ export async function upload(installMicropython = false): Promise<void> {
     const go = await ask({ title: 'Check your wiring before you upload', body: danger.map((w) => w.text).join('\n\n'), yes: 'Upload anyway', no: 'Go back', danger: true });
     if (!go) return;
   }
+  freshenTwin();
   await findPorts();
   if (!port.value) return checkBoard();
   running.value = 'uploading';
@@ -530,6 +619,7 @@ export async function upload(installMicropython = false): Promise<void> {
       return go ? upload(true) : void (status.value = { text: 'Not uploaded.' });
     }
     finish('did-upload');
+    onBoard = { slug: p.slug, files: project.value?.files ?? p.files };
     void markWorked('Worked: went on the board', p);
     status.value = { text: 'Uploaded. Your program is running on the board.' };
     await afterUpload();
@@ -629,6 +719,57 @@ export async function checkBoard(which: string | null = null) {
     r.steps.map((s) => `${s.ok ? '✓' : '✗'} ${s.step}: ${s.say}`).join('\n\n') + (wrong ? `\n\nBut this project is for the ${boardName(project.value!.meta.board)}. ${samePins(r.board!, project.value!.meta.board) ? 'Press the button at the top that offers to change it.' : 'Pick "Copy for…" in the More menu.'}` : ''));
 }
 
+// ---- why isn't it working?
+
+/** What the check found so far, or null before one. */
+export const findings = signal<Finding[] | null>(null);
+/** Checks the cable, board, code and wiring in turn. `real` is false when the person only uses the simulator. */
+export async function diagnose(real = true) {
+  const p = project.value;
+  if (!p) return;
+  if (running.value === 'running') stop();
+  if (running.value !== 'no') return;
+  findings.value = [];
+  const add = (...f: Finding[]) => { if (project.value?.slug === p.slug) findings.value = [...(findings.value ?? []), ...f]; };
+  running.value = 'checking';
+  status.value = { text: 'Looking for what is wrong…' };
+  try {
+    await save();
+    if (real) {
+      const line = boardLine.value;
+      await closeLine();
+      const c = await core.checkBoard(port.value).catch((e) => ({ steps: [{ step: 'Board', ok: false, say: sentence(e) }], board: null, port: null }));
+      add(...c.steps.map((s) => ({ what: s.step, ok: s.ok, say: s.say })));
+      if (c.port) port.value = c.port;
+      if (c.board && c.board !== p.meta.board) add({ what: 'Right board', ok: false, say: `This project is for the ${boardName(p.meta.board)}, but the ${boardName(c.board)} is plugged in. ${samePins(c.board, p.meta.board) ? 'Use the button at the top to change the project.' : 'In the More menu, pick "Copy for…".'}` });
+      if (line && c.port) port.value = line.port;
+    }
+    status.value = { text: 'Building your code to check it…' };
+    problems.value = [];
+    const built = p.meta.lang === 'python' ? 'ready' : await build(p, standInPins(p.meta.board, p.wiring.parts));
+    const wrong = problems.value[0];
+    if (!built) add({ what: 'Code builds', ok: false, say: wrong ? `Line ${wrong.line}: ${wrong.say}` : 'The build failed. Open Build messages to see why.', ...(wrong ? { fix: { label: `Show line ${wrong.line}`, line: wrong.line, file: wrong.file } } : {}) });
+    else add(p.meta.lang === 'python' ? { what: 'Code', ok: null, say: 'Press Run to check Python code. Voltwren shows the line if something is wrong.' } : { what: 'Code builds', ok: true, say: 'The code has no spelling or bracket mistakes.' });
+    const found = traps(p);
+    add(...found.map((t): Finding => ({ what: 'Code makes sense', ok: false, say: `Line ${t.line}: ${t.say}`, fix: { label: `Show line ${t.line}`, line: t.line, file: t.file } })));
+    if (built && !found.length && p.meta.lang === 'cpp') add({ what: 'Code makes sense', ok: true, say: 'None of the usual hidden mistakes are in it.' });
+    if (real && p.meta.lang === 'cpp' && built) {
+      if (onBoard?.slug !== p.slug) add({ what: 'Newest version', ok: null, say: 'Voltwren can\'t tell whether the board has this version. If you aren\'t sure, press Upload.', fix: { label: 'Upload', go: 'upload' } });
+      else if (onBoard.files !== p.files) add({ what: 'Newest version', ok: false, say: 'You changed the code after the last upload, so the board still runs the old version.', fix: { label: 'Upload', go: 'upload' } });
+      else add({ what: 'Newest version', ok: true, say: 'The board has this version.' });
+    }
+    const bad = warnings.value.filter((w) => w.level !== 'care');
+    add(...bad.map((w): Finding => ({ what: 'Wiring', ok: false, say: w.text, fix: { label: 'Open Wiring', go: 'wiring' } })));
+    if (!bad.length) add({ what: 'Wiring', ok: p.wiring.parts.length ? true : null, say: p.wiring.parts.length ? 'The pin list matches the code, and the voltages are safe.' : 'There are no parts in the list yet, so Voltwren can\'t check your wiring.', ...(p.wiring.parts.length ? {} : { fix: { label: 'Add parts', go: 'wiring' } as const }) });
+    const n = findings.value.filter((f) => f.ok === false).length;
+    status.value = n ? { text: `Found ${n} ${n === 1 ? 'thing' : 'things'} to fix.`, bad: true } : { text: 'Voltwren found nothing wrong with what it can see.' };
+  } catch (e) {
+    status.value = { text: sentence(e), bad: true };
+  } finally {
+    running.value = 'no';
+  }
+}
+
 // ---- start-up
 
 /** Opens a project the person double-clicked in Windows, or opened from Sparkbench. */
@@ -638,9 +779,12 @@ async function openedFile() {
   if (project.value) await leave();
   if (project.value) return say(`"${p.meta.name}" is in your projects.`); // they chose to stay
   show(p);
+  readNotes(p);
   say('Opened as a new project. Read the code before you upload it.');
 }
 
+/** A project from someone else opens on its notes, when it has any. */
+export const readNotes = (p: Project) => { if (p.files['notes.txt']?.trim()) tab.value = 'notes'; };
 export const boardName = (b: Board) => BOARDS[b].name;
 
 export async function startApp() {
@@ -652,8 +796,9 @@ export async function startApp() {
     root.style.fontSize = `${s.textSize}%`;
     root.classList.toggle('easy-font', s.easyFont);
     root.classList.toggle('still', s.lessMotion);
+    root.classList.toggle('roomy', s.roomy);
   });
-  await core.onSerial((t) => heard(t), (why) => {
+  await core.onSerial((t) => heard(fromBoard(t)), (why) => {
     const was = boardLine.value;
     if (!was) return;
     boardLine.value = null;
