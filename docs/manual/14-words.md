@@ -20,8 +20,10 @@
 | LED | A light that lets current through one way only. It needs a resistor |
 | Library | Code that someone else wrote and shared |
 | MicroPython | A small Python that runs on a board |
+| Netlist | A file that lists the parts in a circuit and which legs join |
 | Ohm (Ω) | The unit for how much a resistor holds back current. 1 kΩ is 1000 Ω |
 | Passive buzzer | A buzzer that needs a changing signal, so it can play notes |
+| PCB | A printed circuit board, with flat copper tracks in place of wires |
 | Pin | A place on the board where you join a wire |
 | Port | The name Windows gives a plugged-in board, such as COM3 |
 | Pull-up | A resistor that holds a pin at HIGH until something joins it to GND. `INPUT_PULLUP` turns on the one inside the board |

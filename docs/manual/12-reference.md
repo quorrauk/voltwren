@@ -195,6 +195,7 @@ You can copy a project folder to keep it, or open the files in another editor. C
 |---|---|
 | `.voltwren` | A shared project. It is a zip file |
 | `.vwbackup` | A locked backup |
+| `.net` | A netlist for KiCad |
 
 ## Files that Voltwren can add to your code
 

@@ -23,7 +23,7 @@ This manual covers version 0.5.0. To see which version you have, open **Settings
 2. [Quick start](02-quick-start.md)
 3. [The screens](03-screens.md): every page, tab, menu and keyboard shortcut
 4. [Write code](04-code.md): the editor, files, libraries, secrets and earlier versions
-5. [Plan and build the wiring](05-wiring.md): parts, checks, diagram, breadboard, sums and batteries
+5. [Plan and build the wiring](05-wiring.md): parts, checks, diagram, breadboard, sums, batteries and starting a circuit board
 6. [Use the simulator](06-simulator.md): the bench, graphs, rewind, one line at a time, and the multimeter
 7. [Use a real board](07-real-boards.md): drivers, uploads, the serial monitor and the live twin
 8. [Wi-Fi uploads, talking boards and light shows](08-wireless-and-lights.md)

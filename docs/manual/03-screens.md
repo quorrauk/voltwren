@@ -96,6 +96,7 @@ A red number on the **Wiring** tab counts the things to fix there.
 | **Design a light show…** | Paints a pattern for a colour strip. See [Design a light show](08-wireless-and-lights.md#design-a-light-show) |
 | **Go back to the last version that worked** | Undoes changes that broke the project. See [Go back to an earlier version](04-code.md#go-back-to-an-earlier-version) |
 | **Print a build sheet…** | Parts, wires, diagram, sums and code on paper |
+| **Send to KiCad…** | Saves the wiring as a starting point for a circuit board. See [Start a circuit board in KiCad](05-wiring.md#start-a-circuit-board-in-kicad) |
 | **Print the code…** | The code alone |
 | **Open terminal here** | Opens Windows PowerShell in the project's folder |
 | **Settings** | Opens the Settings page |

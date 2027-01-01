@@ -108,4 +108,27 @@ The answer comes from typical figures, and real batteries often do worse. Test w
 
 Choose **More > Print a build sheet…** for a paper copy of the parts, wires, diagram, sums and code. To keep it as a file, choose **Microsoft Print to PDF** as the printer.
 
+## Start a circuit board in KiCad
+
+KiCad is a free program for designing circuit boards (PCBs). Voltwren can save your wiring as a netlist, which is a file that lists your parts and which legs join. Where the parts go and how the tracks run is your own design, so the file leaves that out.
+
+**This part is new.** Automatic tests check the file's format, but when this manual was written nobody had opened one in KiCad itself. Check every join before you rely on it.
+
+1. Finish the **Wiring** tab. Voltwren makes the file from it.
+2. Choose **More > Send to KiCad…**.
+3. Press **Save the file**, and choose where. The file ends in `.net`.
+4. In KiCad, open the PCB editor. Choose **File**, then **Import**, then **Netlist**, and pick the file.
+5. Click to put the parts down. Thin lines show what must join.
+6. Move the parts, then draw the tracks and the outline.
+
+| Your board | What the file uses for it |
+|---|---|
+| Uno R3 or R4 | The Uno's own shape, so your PCB becomes a shield that plugs on top |
+| XIAO ESP32-S3, ESP32-C3 Super Mini | Two rows of sockets |
+| ESP32 dev board | One row of holes for wires, because makers put its pins in different places |
+
+The file includes the resistors for LEDs and light sensors. It doesn't add a power supply.
+
+**Before you order a board,** print the design on paper at full size and hold each real part against it. Modules that look alike can have their pins in a different order.
+
 Next: [6. Use the simulator](06-simulator.md)
