@@ -4,6 +4,8 @@ A Windows app for making electronics: write the code, wire it safely, try it in 
 
 [Get the latest release](../../releases/latest)
 
+[Read the manual](docs/manual/README.md)
+
 ## How it fits together
 
 | Part | What it does | Where |
