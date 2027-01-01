@@ -53,6 +53,8 @@ impl Default for Settings {
 pub struct Private {
     pub approved: Vec<Script>,
     pub backup_folder: Option<std::path::PathBuf>,
+    /// Where the projects are, if not in Documents\Voltwren.
+    pub projects_folder: Option<std::path::PathBuf>,
     pub secret_names: Vec<String>,
 }
 

@@ -24,7 +24,7 @@ check('the log is written and matches', await until(async () => /All 1 entries m
 await button('Check board').click();
 check('the board check says what to do with no board', await until(async () => /another USB cable|driver/.test(await page.locator('dialog').textContent()), 20000));
 await button('Close').click();
-await button('All projects').click(); await button('Settings').click();
+await button('Home').click(); await button('Settings').click();
 await page.getByLabel('Name', { exact: true }).fill('TEST_KEY'); await page.getByLabel('Value').fill('hunter22'); await button('Save').click();
 check('Windows Credential Manager keeps a secret', await until(async () => /TEST_KEY/.test(await page.locator('.card .plain').textContent())));
 await button('Forget').click(); await button('Forget it').click();

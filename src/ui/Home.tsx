@@ -44,7 +44,7 @@ export function Home() {
   return (
     <div class="page">
       <header class="row">
-        <h1>Projects</h1>
+        <h1>Your projects</h1>
         <button class="go" onClick={() => setMaking(true)}>New project</button>
         <button onClick={() => (page.value = 'guide')}>First-run guide</button>
         <button onClick={() => void openShared()}>Open a shared project</button>
@@ -94,6 +94,8 @@ const when = (ms: number) => new Date(ms).toLocaleString('en-GB', { day: 'numeri
 
 function NewProject({ close }: { close: () => void }) {
   const [name, setName] = useState('');
+  const [folder, setFolder] = useState('');
+  useEffect(() => void core.projectsFolder().then((f) => setFolder(f.folder), () => {}), []);
   const [board, setBoard] = useState<Board>('uno');
   const [lang, setLang] = useState<Lang>('cpp');
   const real: Lang = BOARDS[board].python ? lang : 'cpp';
@@ -111,6 +113,7 @@ function NewProject({ close }: { close: () => void }) {
         <label><input type="radio" name="lang" disabled={!BOARDS[board].python} checked={real === 'python'} onChange={() => setLang('python')} /> MicroPython</label>
         {!BOARDS[board].python && <small>{board === 'uno' ? 'The Uno is too small to run MicroPython.' : 'Voltwren can only put MicroPython on the original ESP32 so far.'}</small>}
       </fieldset>
+      {folder && <p>Saved in <code>{folder}</code>. <button type="button" onClick={() => (page.value = 'settings')}>Change the folder</button></p>}
       <div class="row">
         <button class="go" type="submit">Make it</button>
         <button type="button" onClick={async () => {

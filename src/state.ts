@@ -198,7 +198,7 @@ export async function openLesson(l: Lesson) {
 
 // ---- backups
 
-/** Why the last automatic backup failed. Shown on the Projects page until one works. */
+/** Why the last automatic backup failed. Shown on the Home page until one works. */
 export const backupTrouble = signal<string | null>(null);
 /** Backs up every project that changed. `asked` is true when the person pressed a button for it. */
 export async function backUp(asked = false) {

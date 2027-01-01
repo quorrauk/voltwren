@@ -140,8 +140,9 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let docs = app.path().document_dir().or_else(|_| app.path().home_dir())?;
-            let paths = paths::Paths {
-                projects: tools::plain(docs.join("Voltwren")),
+            let usual = tools::plain(docs.join("Voltwren"));
+            let mut paths = paths::Paths {
+                projects: usual.clone(),
                 data: tools::plain(app.path().app_local_data_dir()?),
                 kit: tools::plain(app.path().resource_dir()?.join("kit")),
             };
@@ -152,6 +153,10 @@ fn main() {
                     std::process::exit(self_test(&paths, folder, report).is_err() as i32);
                 }
             }
+            if let Some(f) = settings::private(&paths).projects_folder {
+                paths.projects = f;
+            }
+            app.manage(Home { usual, picked: Mutex::new(None) });
             app.manage(Newer::default());
             app.manage(Opened(Mutex::new(file_in(&args))));
             app.manage(Core {
@@ -166,7 +171,7 @@ fn main() {
             get_settings, save_settings, list_projects, create_project, open_project, save_project, delete_project,
             import_sketch, import_shared, opened_file, share_warnings, export_shared, history_list, history_keep, history_restore,
             log_read, log_add, log_photo, log_export, export_kicad, run_save, run_list, run_read, secret_names, secret_set,
-            secret_delete, backup_state, backup_set_up, backup_folder, backup_now, backup_changed, backup_restore, backup_restore_all, update_check, update_install, build,
+            secret_delete, projects_folder, projects_folder_pick, projects_folder_use, backup_state, backup_set_up, backup_folder, backup_now, backup_changed, backup_restore, backup_restore_all, update_check, update_install, build,
             approve_scripts, upload, cancel_job, sim_start, sim_send, sim_stop, library_search, library_licences,
             list_ports, open_terminal, wireless_ready, upload_wireless, import_parts, own_parts, check_board, monitor_open, monitor_close, monitor_send, monitor_window
         ])

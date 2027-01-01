@@ -6,13 +6,13 @@ Press **Ctrl+K**, or the **Search** button, and type what you want. Try "upload"
 
 Search finds actions, pages, settings, your projects, tutorials, lessons, starter code, help and this manual. Inside a project it also finds commands for that project's language.
 
-![The search box with "servo" typed in. It lists a sample, starter code for a part, and two help topics.](images/search.png)
+![The search box with "servo" typed in. It lists a sample, starter code for a part, two help topics and seven pages of the manual.](images/search.png)
 
 ## The main pages
 
 | Page | What it is for |
 |---|---|
-| **Projects** | Everything you have made. Make, open, search for and delete projects |
+| **Home** | Everything you have made. Make, open, search for and delete projects |
 | **Learn** | Tutorials where you type each line, and lessons in Arduino C++ and MicroPython |
 | **Ready-made projects** | Finished projects to run, build and change |
 | **Fix the Bug** | Programs with one wrong line for you to find |
@@ -24,9 +24,9 @@ Search finds actions, pages, settings, your projects, tutorials, lessons, starte
 
 The button at the bottom of the list swaps between the light and dark themes.
 
-### The Projects page
+### The Home page
 
-![The Projects page with three projects. One is ticked, and the button says "Delete 1…".](images/projects.png)
+![The Home page with three projects. One is ticked, and the button says "Delete 1…".](images/projects.png)
 
 - To find a project, type its name, board or language in **Search your projects**.
 - To delete projects, tick them and press **Delete**. **Select all** ticks every project in the list, or every one that your search found. Voltwren shows the names and asks first.
@@ -41,7 +41,7 @@ The workspace opens when you open a project.
 
 | Button | What it does |
 |---|---|
-| **All projects** | Saves and closes the project |
+| **Home** | Saves and closes the project, and goes to your list of projects |
 | **Run** | Builds the program and runs it in the simulator |
 | **Step** | Runs it one line at a time, in the simulator |
 | **Stop** or **Cancel** | Takes the place of **Run** while something is going on |

@@ -102,7 +102,10 @@ check('and it stops when the board goes quiet', await until(async () => !/showin
 // Notes and search.
 await tab('Notes');
 await page.getByRole('textbox', { name: 'Notes' }).fill('Cover the sensor <b>slowly</b>.');
-await page.keyboard.press('Control+k');
+check('the search box is ready before the next key', await page.evaluate(() => {
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+  return document.activeElement?.matches('.finder input');
+}));
 const box = page.getByLabel('Search everything', { exact: true }).last();
 await box.fill('upload');
 check('search finds a command', await until(async () => /Upload to my board/.test(await page.locator('.finder li').first().textContent())));

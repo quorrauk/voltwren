@@ -8,7 +8,7 @@ const button = (name) => page.getByRole('button', { name, exact: true });
 const status = () => page.locator('.status').textContent();
 const tab = (name) => page.getByRole('tab', { name }).click();
 const log = () => page.locator('.serial .log').textContent();
-const home = async () => { await button('All projects').click(); await page.waitForSelector('.side'); };
+const home = async () => { await button('Home').click(); await page.waitForSelector('.side'); };
 const lesson = async (list, title) => { await button(list).click(); await page.locator('.open', { hasText: title }).first().click(); await page.waitForSelector('.cm-content'); };
 const code = () => page.locator('.cm-content');
 const write = async (text) => { await code().click(); await page.keyboard.press('Control+a'); await page.evaluate((t) => navigator.clipboard?.writeText?.(t).catch(() => {}), ''); await page.keyboard.insertText(text); };
@@ -202,7 +202,7 @@ await page.getByLabel('Use OpenDyslexic', { exact: false }).check();
 await page.locator('input[type=range]').first().evaluate((e) => { e.value = 200; e.dispatchEvent(new Event('change', { bubbles: true })); });
 for (const w of [1360, 720]) {
   await page.setViewportSize({ width: w, height: 860 });
-  for (const p of ['Projects', 'Learn', 'Fix the Bug', 'Parts drawer', 'Badges', 'Help', 'Settings']) {
+  for (const p of ['Home', 'Learn', 'Fix the Bug', 'Parts drawer', 'Badges', 'Help', 'Settings']) {
     await button(p).click();
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(`${p} fits a ${w}-wide window with text at 200%`, wide <= 1, `${wide} px too wide`);

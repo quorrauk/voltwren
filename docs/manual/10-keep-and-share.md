@@ -2,6 +2,15 @@
 
 Your projects are ordinary folders in `Documents\Voltwren`. Nobody else can see them unless you share them.
 
+## Choose where projects are saved
+
+1. Open **Settings** and find **Projects folder**.
+2. Press **Choose another folder…** and pick one.
+3. Leave the **Copy my projects there too** box ticked to bring your projects with you. The old ones stay where they are until you delete them yourself.
+4. Press **Use this folder**. Voltwren closes and opens again.
+
+If you don't copy them, your old projects leave the list, but they are still in the old folder. To go back, press **Go back to Documents**. If the folder is on a USB stick or another drive, plug it in before you open Voltwren.
+
 ## Write notes
 
 Use the **Notes** tab to write how the project works, what you learned and what to try next. Anyone you share the project with sees these notes first. Put private ideas in the **Log** tab instead.
@@ -22,7 +31,7 @@ Use the **Notes** tab to write how the project works, what you learned and what 
 
 ### Open one that someone sent you
 
-1. Double-click the file, or press **Open a shared project** on the **Projects** page.
+1. Double-click the file, or press **Open a shared project** on the **Home** page.
 2. Read the notes.
 3. Read the code before you upload it.
 

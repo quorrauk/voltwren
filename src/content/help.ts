@@ -11,7 +11,7 @@ export const HELP: Topic[] = [
 Press Ctrl+K, or the Search button, and type what you want. Try "upload", "servo", "bigger text" or the name of a project.
 Use the up and down arrows to choose, and Enter to open.`),
   t('delete', 'Find or delete projects', `
-The Projects page lists everything you have made. Type in its search box to find one by name, board or language.
+The Home page lists everything you have made. Type in its search box to find one by name, board or language.
 1. Tick the projects you want to delete. "Select all" ticks everything on the page.
 1. Press Delete. Voltwren shows their names and asks first.
 They go to the Windows Recycle Bin. Open it, right-click a project's folder and choose Restore to get it back.`),
@@ -214,8 +214,16 @@ In most countries, including the UK, you can't patent something you have already
 - Export an evidence pack for a patent attorney.
 The log is a record of your work. It uses this computer's clock, and it doesn't prove who invented what.
 This isn't legal advice. Talk to a patent attorney before you show anyone. Many give the first half hour free. The UK's list is at cipa.org.uk.`),
+  t('folder', 'Choose where your projects are saved', `
+Voltwren saves each project in its own folder, in Documents, in a folder called Voltwren. To keep them somewhere else:
+1. Open Settings, then Projects folder.
+1. Press Choose another folder, and pick one.
+1. Leave the box ticked to copy your projects there too. Voltwren never deletes the old ones.
+1. Press Use this folder. Voltwren closes and opens again.
+If the folder is on a USB stick or another drive, plug it in before you open Voltwren.
+To work on an Arduino sketch from another folder, press New project, then Open an Arduino sketch instead. Voltwren makes a copy.`),
   t('backup', 'Back up your work', `
-Your projects are ordinary folders in Documents, in a folder called Voltwren.
+Your projects are ordinary folders in Documents, in a folder called Voltwren, unless you chose another place in Settings.
 To keep an encrypted copy online:
 1. Open Settings, then Backup.
 1. Choose a passphrase. Four random words work well.

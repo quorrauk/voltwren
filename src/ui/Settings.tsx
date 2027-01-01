@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { core } from '../bridge';
 import { Comfort } from './Comfort';
-import { ask, attempt, backUp, change, lookForUpdate, say, settings, show } from '../state';
+import { ask, attempt, backUp, change, leave, lookForUpdate, page, project, say, settings, show } from '../state';
 
 export function SettingsPage() {
   const s = settings.value;
@@ -12,6 +12,7 @@ export function SettingsPage() {
         <h2>How it looks</h2>
         <Comfort />
       </section>
+      <Folder />
       <Secrets />
       <Backup />
       <section class="card">
@@ -22,6 +23,36 @@ export function SettingsPage() {
         <p>Voltwren uses open-source software. The licences are in the LICENCES folder where Voltwren is installed. The ESP32 simulator is a separate program under the GPL, with its source details beside it.</p>
       </section>
     </div>
+  );
+}
+
+/** Where projects are saved. The core shows the folder window, so this screen can't name a folder. */
+function Folder() {
+  const [now, setNow] = useState<{ folder: string; usual: boolean } | null>(null);
+  useEffect(() => void core.projectsFolder().then(setNow, () => {}), []);
+  const pick = async (usual: boolean) => {
+    // Nothing may be half saved while Voltwren closes and opens again.
+    if (project.value) { await leave(); if (project.value) return; page.value = 'settings'; }
+    const f = await attempt('The folder was not changed', () => core.projectsFolderPick(usual));
+    if (!f) return;
+    const n = (x: number) => (x === 1 ? '1 project' : `${x} projects`);
+    let copy = f.mine > 0;
+    const go = await ask({
+      title: 'Use this folder for your projects?',
+      body: <><p><code>{f.folder}</code></p>
+        {f.there > 0 && <p>It already has {n(f.there)} in it. {f.there === 1 ? 'It' : 'They'} will be in your list.</p>}
+        {f.mine > 0 && <><label class="tick"><input type="checkbox" defaultChecked onChange={(e) => (copy = e.currentTarget.checked)} /> Copy my {n(f.mine)} there too</label><p>If you untick this, they stay where they are, but they won't be in your list. Your old folder isn't deleted either way.</p></>}
+        <p>Voltwren closes and opens again.</p></>,
+      yes: 'Use this folder', no: 'Cancel',
+    });
+    if (go) await attempt('The folder was not changed', () => core.projectsFolderUse(copy));
+  };
+  return (
+    <section class="card">
+      <h2>Projects folder</h2>
+      <p>{now && <>Your projects are saved in <code>{now.folder}</code>. </>}Each one has its own folder in there.</p>
+      <div class="row"><button onClick={() => void pick(false)}>Choose another folder…</button>{now && !now.usual && <button onClick={() => void pick(true)}>Go back to Documents</button>}</div>
+    </section>
   );
 }
 
@@ -91,7 +122,7 @@ function Backup() {
           const r = await attempt('The backups were not opened', () => core.backupRestoreAll(key));
           if (!r) return;
           setKey('');
-          say(`${r.opened} ${r.opened === 1 ? 'project' : 'projects'} opened.${r.failed ? ` ${r.failed} could not be opened.` : ''} They are on the Projects page.`);
+          say(`${r.opened} ${r.opened === 1 ? 'project' : 'projects'} opened.${r.failed ? ` ${r.failed} could not be opened.` : ''} They are on the Home page.`);
         }}>New computer? Open them all…</button>
       </form>
       <small>Your Wi-Fi passwords and badges aren't in the backups.</small>

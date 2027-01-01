@@ -1,4 +1,4 @@
-//! Projects are ordinary folders in Documents\Voltwren.
+//! Projects are ordinary folders in Documents\Voltwren, or in the folder the person chose.
 use crate::paths::{self, check_source_name, slug_from, Paths, MAX_FILES, MAX_SOURCE};
 use crate::Res;
 use serde::{Deserialize, Serialize};
@@ -223,6 +223,62 @@ pub fn list(p: &Paths) -> Res<Vec<serde_json::Value>> {
     Ok(all.into_iter().map(|x| x.1).collect())
 }
 
+/// Says no to folders that would mix projects up with something else.
+pub fn check_home(p: &Paths, folder: &Path) -> Res<()> {
+    let full = |f: &Path| fs::canonicalize(f).unwrap_or_else(|_| f.into());
+    let (f, now) = (full(folder), full(&p.projects));
+    if !f.is_dir() {
+        return Err("That folder is not there.".into());
+    }
+    if f.starts_with(full(&p.data)) || p.kit.parent().is_some_and(|app| f.starts_with(full(app))) {
+        return Err("That folder belongs to Voltwren itself. Updating or removing Voltwren could delete it, so pick another one.".into());
+    }
+    if f != now && f.starts_with(&now) || f.ancestors().any(|a| a.join("voltwren.json").exists()) {
+        return Err("That folder is inside a project, or inside your projects folder now. Pick one outside it.".into());
+    }
+    // Finds out now if Windows won't let Voltwren write here.
+    let test = f.join(format!(".voltwren-test-{}", std::process::id()));
+    fs::OpenOptions::new().write(true).create_new(true).open(&test).and_then(|_| fs::remove_file(&test)).map_err(|e| format!("Voltwren can't save files in that folder: {e}"))
+}
+
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for e in fs::read_dir(from)? {
+        let e = e?;
+        let (kind, name) = (e.file_type()?, e.file_name());
+        if kind.is_symlink() || name == ".pio" {
+            continue;
+        }
+        if kind.is_dir() {
+            copy_folder(&e.path(), &to.join(name))?;
+        } else {
+            fs::copy(e.path(), to.join(name))?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies every project to another folder, and leaves the old ones alone. Gives how many were copied, and how many were there already.
+pub fn copy_all(p: &Paths, to: &Path) -> Res<(usize, usize)> {
+    let (mut copied, mut already) = (0, 0);
+    for x in list(p)? {
+        let slug = x["slug"].as_str().unwrap_or_default();
+        let (from, end, part) = (p.project(slug)?, to.join(slug), to.join(format!(".copying-{slug}")));
+        if fs::symlink_metadata(&end).is_ok() {
+            already += 1;
+            continue;
+        }
+        // Half a copy never looks like a whole project.
+        let _ = fs::remove_dir_all(&part);
+        copy_folder(&from, &part).and_then(|_| fs::rename(&part, &end)).map_err(|e| {
+            let _ = fs::remove_dir_all(&part);
+            format!("\"{slug}\" could not be copied, so your projects folder has not changed. Your projects are safe where they were. {e}")
+        })?;
+        copied += 1;
+    }
+    Ok((copied, already))
+}
+
 pub fn read_meta(dir: &Path) -> Res<Meta> {
     let meta: Meta = serde_json::from_slice(&paths::read(&dir.join("voltwren.json"), 100_000)?)
         .map_err(|e| format!("voltwren.json is damaged: {e}"))?;
@@ -350,6 +406,28 @@ pub mod tests {
         save(&p, &a).unwrap();
         assert_eq!(open(&p, "my-lamp").unwrap().files.len(), 1);
         assert_eq!(list(&p).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn projects_can_live_somewhere_else() {
+        let (d, mut p) = sandbox();
+        p.kit = d.path().join("app/kit");
+        let a = sample(&p);
+        fs::create_dir_all(p.projects.join("my-lamp/log")).unwrap();
+        fs::write(p.projects.join("my-lamp/log/a.jpg"), b"photo").unwrap();
+        let to = d.path().join("My Code");
+        assert!(check_home(&p, &to).is_err(), "it isn't there");
+        fs::create_dir_all(&to).unwrap();
+        check_home(&p, &to).unwrap();
+        assert_eq!(copy_all(&p, &to).unwrap(), (1, 0));
+        assert_eq!(copy_all(&p, &to).unwrap(), (0, 1), "never writes over one");
+        let there = Paths { projects: to.clone(), ..p.clone() };
+        assert_eq!(open(&there, &a.slug).unwrap().files, a.files);
+        assert!(to.join("my-lamp/log/a.jpg").exists() && p.projects.join("my-lamp").exists());
+        assert_eq!(fs::read_dir(&to).unwrap().count(), 1, "nothing half copied is left");
+        for bad in [p.data.clone(), p.projects.join("my-lamp"), p.projects.join("my-lamp/src"), to.join("my-lamp/src")] {
+            assert!(check_home(&p, &bad).is_err(), "{}", bad.display());
+        }
     }
 
     #[test]

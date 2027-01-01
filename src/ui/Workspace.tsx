@@ -45,7 +45,7 @@ export function Workspace() {
     <div class="work">
       <CourseWatch />
       <header class="bar">
-        <button onClick={() => void leave()}>All projects</button>
+        <button title="Saves and closes this project" onClick={() => void leave()}>Home</button>
         <div class="title"><h1>{p.meta.name}</h1><small>{boardName(p.meta.board)}, {p.meta.lang === 'cpp' ? 'Arduino C++' : 'MicroPython'}. {unsaved.value ? 'Saving…' : 'Saved'}</small></div>
         {busy === 'no' ? <><button class="go" onClick={() => void run()}>Run</button><button title="Runs one line at a time, and shows what each name holds" onClick={() => void run(true)}>Step</button></> : <button class="go stop" onClick={stop}>{busy === 'running' ? 'Stop' : 'Cancel'}</button>}
         <button disabled={busy !== 'no' && busy !== 'running'} onClick={() => void upload()}>Upload</button>

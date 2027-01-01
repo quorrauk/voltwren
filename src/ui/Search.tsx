@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { options } from 'preact';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { core, type Listed } from '../bridge';
 import { LESSONS } from '../content';
 import { COURSE } from '../content/course';
@@ -31,7 +32,7 @@ function everything(projects: Listed[]): Found[] {
     add('Do', 'Check my board', here(() => checkBoard()), 'usb cable port driver connect');
     for (const [t, name, more] of [['bench', 'Bench', 'simulator parts graph multimeter current rewind live twin'], ['wiring', 'Wiring and pin list', 'parts diagram add shopping battery resistor'], ['along', 'Wire it up, step by step', 'breadboard build wires holes'], ['notes', 'Notes', 'write describe'], ['history', 'History', 'versions undo'], ['log', 'Invention log', 'patent photos'], ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries', 'install add code']] : []), ['lights', 'Design a light show', 'strip neopixel colours pattern']] as [Tab, string, string][]) add('Open', name, open(t), more);
   }
-  for (const [x, name, more] of [['home', 'Projects', 'my files'], ['learn', 'Learn', 'lessons course start beginner'], ['samples', 'Ready-made projects', 'samples examples ideas'], ['bugs', 'Fix the Bug', 'puzzles'], ['parts', 'Parts drawer', 'what can i build own'], ['guide', 'First-run guide', 'blink first board start setup'], ['badges', 'Badges', 'progress'], ['manual', 'Manual', 'guide book instructions how to'], ['help', 'Help', ''], ['settings', 'Settings', 'secrets wifi password backup update version']] as [Page, string, string][]) add('Open', name, to(x), more);
+  for (const [x, name, more] of [['home', 'Home', 'all projects my files'], ['learn', 'Learn', 'lessons course start beginner'], ['samples', 'Ready-made projects', 'samples examples ideas'], ['bugs', 'Fix the Bug', 'puzzles'], ['parts', 'Parts drawer', 'what can i build own'], ['guide', 'First-run guide', 'blink first board start setup'], ['badges', 'Badges', 'progress'], ['manual', 'Manual', 'guide book instructions how to'], ['help', 'Help', ''], ['settings', 'Settings', 'secrets wifi password backup update version']] as [Page, string, string][]) add('Open', name, to(x), more);
   const s = settings.value;
   add('Change', 'Light or dark theme', swapColours, 'colours night mode');
   add('Change', `Bigger text (now ${s.textSize}%)`, () => change({ textSize: Math.min(200, s.textSize + 10) }), 'size zoom large font');
@@ -56,7 +57,7 @@ export function Search() {
   const [mine, setMine] = useState<Listed[]>([]);
   const box = useRef<HTMLDialogElement>(null);
   const open = searching.value;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open) { setQ(''); setAt(0); box.current!.showModal(); void core.listProjects().then(setMine, () => {}); }
   }, [open]);
   useEffect(() => {
@@ -64,7 +65,11 @@ export function Search() {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return;
       e.preventDefault();
       e.stopPropagation();
-      if (!document.querySelector('dialog[open]')) searching.value = true;
+      if (document.querySelector('dialog[open]')) return;
+      // Draws the box at once, not a moment later, so that the next key goes into it.
+      const wait = options.debounceRendering;
+      options.debounceRendering = (draw) => draw();
+      try { searching.value = true; } finally { options.debounceRendering = wait; }
     };
     addEventListener('keydown', key, true);
     return () => removeEventListener('keydown', key, true);
