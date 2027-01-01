@@ -3,15 +3,17 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { BOARDS, pinNumber } from '../model/boards';
 import { kindOf, LED_COLOURS, lightsOn, type Dial } from '../model/parts';
+import type { Shape } from '../model/props';
 import type { Strain } from '../model/sums';
 import type { Board, Part } from '../model/types';
 import type { Pins, Shown } from '../sim/types';
 import { ownLight, partDoing, startValue, type Bench as Values, type Doing } from '../sim/world';
-import { bench, mirrored, rewound, shown, pins, project, running, setBench, strain, tab } from '../state';
+import { bench, edit, mirrored, rewound, shown, pins, project, running, setBench, strain, tab } from '../state';
 import { useSound } from './sound';
 import { Graph } from './Graph';
 import { Current, Rewind, Twin } from './Live';
 import { Meter } from './Meter';
+import { Prop, seen } from './Prop';
 import { StepPanel } from './Steps';
 import { hasSums, SumsCard } from './Sums';
 
@@ -153,21 +155,19 @@ function Drawing({ x, v, doing }: { x: Part; v: number; doing: Doing }) {
       }} />;
     }
     case 'strip': {
-      const n = lightsOn(x), across = Math.min(n, 16), S = 24, d = running ? coloursOf(x, g) : undefined;
-      return <Dots class="strip-lights" w={across * S} h={Math.ceil(n / across) * S} of={d} label={stripWords(x, g)} draw={(c) => {
+      const n = lightsOn(x), across = Math.min(n, 16), S = 24, d = running ? coloursOf(x, g) : undefined, colour = (i: number): [number, number, number] => (d ? [seen(d[i * 3] ?? 0), seen(d[i * 3 + 1] ?? 0), seen(d[i * 3 + 2] ?? 0)] : [0, 0, 0]);
+      const pick = g === MAIN ? (shape: Shape) => { const w = project.value!.wiring; edit({ wiring: { ...w, parts: w.parts.map((y) => (y.id === x.id ? { ...y, options: { ...y.options, shape } } : y)) } }); } : undefined;
+      return <Prop shape={x.options?.shape} {...(pick && { pick })} n={n} colours={colour} label={stripWords(x, g)}><Dots class="strip-lights" w={across * S} h={Math.ceil(n / across) * S} of={d} label={stripWords(x, g)} draw={(c) => {
         for (let i = 0; i < n; i++) {
-          const cx = (i % across) * S + S / 2, cy = Math.floor(i / across) * S + S / 2;
-          const rgb = [0, 1, 2].map((k) => (d ? d[i * 3 + k]! : 0));
-          // Eyes notice dim light more than a screen shows it, so lift the dark end.
-          const seen = rgb.map((v) => Math.round(255 * (v / 255) ** 0.45));
+          const cx = (i % across) * S + S / 2, cy = Math.floor(i / across) * S + S / 2, rgb = colour(i);
           c.fillStyle = '#2a2f33';
           c.fillRect(cx - 10, cy - 10, 20, 20);
-          c.fillStyle = rgb.some(Boolean) ? `rgb(${seen.join()})` : '#565e63';
+          c.fillStyle = rgb.some(Boolean) ? `rgb(${rgb.join()})` : '#565e63';
           c.beginPath();
           c.arc(cx, cy, 8, 0, 7);
           c.fill();
         }
-      }} />;
+      }} /></Prop>;
     }
     case 'motion': {
       const side = g.bench.value[`${x.id}/side`] ?? 0;

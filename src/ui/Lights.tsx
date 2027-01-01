@@ -4,7 +4,9 @@ import { blankFiles } from '../content';
 import { BOARDS } from '../model/boards';
 import { lightsOn } from '../model/parts';
 import { blankStep, lightsAt, MOST_LIGHTS, MOST_STEPS, moveAlong, newShow, OFF, openShow, PRESETS, resize, SHOW_FILE, showLength, type Show } from '../model/show';
+import type { Shape } from '../model/props';
 import { ask, create, edit, project, say, settings, tab } from '../state';
+import { Prop } from './Prop';
 
 const COLOURS: [string, string][] = [['red', 'ff0000'], ['orange', 'ff5000'], ['yellow', 'ffc800'], ['green', '00ff00'], ['sky blue', '00a0ff'], ['blue', '0000ff'], ['purple', 'a000ff'], ['pink', 'ff3c8c'], ['white', 'ffffff'], ['off', OFF]];
 
@@ -17,6 +19,7 @@ export function LightsPanel() {
   const [was, setWas] = useState<Show[]>([]);
   const [playing, setPlaying] = useState(false);
   const n = s.steps[0]!.lights.length;
+  const [shape, setShape] = useState(own?.options?.shape);
   const painting = useRef(false);
   /** `small` changes, such as each square of one stroke, share one undo. */
   const change = (f: (s: Show) => Show, small = false) => { if (!small) setWas((w) => [...w.slice(-50), s]); setS(f); };
@@ -65,7 +68,7 @@ export function LightsPanel() {
         <button aria-pressed={playing} onClick={() => setPlaying(!playing)}>{playing ? 'Stop the preview' : 'Play a preview'}</button>
         <span>{s.steps.length} steps, {seconds.toFixed(1)} seconds, then it starts again</span>
       </div>
-      <Preview s={s} playing={playing} />
+      <Preview s={s} playing={playing} shape={shape} pick={setShape} />
       <div class="scrolls" tabIndex={0}>
         <ol class="show-steps">
           {s.steps.map((x, i) => (
@@ -100,18 +103,22 @@ export function LightsPanel() {
   );
 }
 
-function Preview({ s, playing }: { s: Show; playing: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
+function Preview({ s, playing, shape, pick }: { s: Show; playing: boolean; shape: string | undefined; pick: (x: Shape) => void }) {
+  const [now, setNow] = useState<string[]>(s.steps[0]!.lights);
   useEffect(() => {
     let id = 0;
     const began = performance.now();
     const draw = () => {
-      const now = playing ? lightsAt(s, performance.now() - began) : s.steps[0]!.lights;
-      [...ref.current!.children].forEach((x, i) => (x as HTMLElement).style.setProperty('--c', `#${now[i]}`));
-      if (playing) id = window.setTimeout(draw, settings.value.lessMotion ? 250 : 30);
+      setNow(playing ? lightsAt(s, performance.now() - began) : s.steps[0]!.lights);
+      if (playing) id = window.setTimeout(draw, settings.value.lessMotion ? 250 : 33);
     };
     draw();
     return () => clearTimeout(id);
   }, [s, playing]);
-  return <div class="preview" ref={ref} role="img" aria-label="Preview of the strip">{s.steps[0]!.lights.map((_, i) => <i key={i} />)}</div>;
+  const n = s.steps[0]!.lights.length;
+  return (
+    <Prop shape={shape} pick={pick} n={n} label="Preview of the strip" colours={(i) => { const c = parseInt(now[i] ?? OFF, 16); return [c >> 16, (c >> 8) & 255, c & 255]; }}>
+      <div class="preview" role="img" aria-label="Preview of the strip">{s.steps[0]!.lights.map((_, i) => <i key={i} style={{ '--c': `#${now[i] ?? OFF}` }} />)}</div>
+    </Prop>
+  );
 }

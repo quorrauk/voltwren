@@ -74,7 +74,7 @@ export function Placed({ i, snap, r, hand, name, left }: { i: Item; snap: boolea
       {r?.broken && <g transform={`translate(${cx} ${cy})`}><path class="smoke" d="M-5-16c-5-6 5-8 0-14M5-16c-5-6 5-8 0-14" /><path class="cross" d="M-9-9L9 9M9-9L-9 9" /></g>}
       {name && (snap ? <text class="code" x={flat ? cx : beside} y={cy + (flat ? big ? (pads[0]![1] * G > b.y + 1 ? -6 : b.h / 2 + 12) : 30 : 5)} text-anchor={flat ? 'middle' : end}>{name}</text>
         : pins ? <text class="name" x={cx} y={cy + 4} text-anchor="middle">{name}</text>
-        : flat ? <text class="name" x={cx} y={b.y - (modelOf(i) === 'ldr' ? 34 : modelOf(i) === 'led' ? 25 : 17)} text-anchor="middle">{name} {size}</text>
+        : flat ? <text class="name" x={cx} y={modelOf(i) === 'relay' ? cy + 27 : b.y - (modelOf(i) === 'ldr' ? 34 : modelOf(i) === 'led' ? 25 : 17)} text-anchor="middle">{name} {size}</text>
         : <><text class="name" x={beside} y={cy + (size ? -2 : 4)} text-anchor={end}>{name}</text>{size && <text class="size" x={beside} y={cy + 12} text-anchor={end}>{size}</text>}</>)}
     </>
   );
