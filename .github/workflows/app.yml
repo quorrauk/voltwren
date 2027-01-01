@@ -167,12 +167,10 @@ jobs:
           ref=$(sed -n 's/.*QEMU_REF: //p' .github/workflows/esp32-sim.yml)
           curl -fsSL "https://codeload.github.com/lcgamboa/qemu/tar.gz/$ref" -o qemu.tar.gz
           tar czf esp32-simulator-source.tar.gz qemu.tar.gz esp32-sim LICENCES
-          files=()
-          if [ -f handoff/voltwren-setup.exe.sig ]; then
-            # Installed copies read this to find the new version.
-            jq -n --arg v "$v" --rawfile sig handoff/voltwren-setup.exe.sig --rawfile notes "docs/releases/$v.md" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$v/Voltwren-$v-setup.exe" \
-              '{version: $v, notes: ($notes | split("## Good to know")[0]), pub_date: (now | todate), platforms: {"windows-x86_64": {signature: $sig, url: $url}}}' > latest.json
-            files=(latest.json)
-          fi
+          # Without a signature, installed copies can't update to this release, or even look for it.
+          if [ ! -f handoff/voltwren-setup.exe.sig ]; then echo "The installer isn't signed. Check the secret TAURI_SIGNING_PRIVATE_KEY."; exit 1; fi
+          # Installed copies read this to find the new version.
+          jq -n --arg v "$v" --rawfile sig handoff/voltwren-setup.exe.sig --rawfile notes "docs/releases/$v.md" --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$v/Voltwren-$v-setup.exe" \
+            '{version: $v, notes: ($notes | split("## Good to know")[0]), pub_date: (now | todate), platforms: {"windows-x86_64": {signature: $sig, url: $url}}}' > latest.json
           sha256sum "Voltwren-$v-setup.exe" esp32-simulator-source.tar.gz > SHA256SUMS.txt
-          gh release create "v$v" "Voltwren-$v-setup.exe" esp32-simulator-source.tar.gz SHA256SUMS.txt "${files[@]}" --target "$GITHUB_SHA" --title "Voltwren $v" --notes-file "docs/releases/$v.md"
+          gh release create "v$v" "Voltwren-$v-setup.exe" esp32-simulator-source.tar.gz SHA256SUMS.txt latest.json --target "$GITHUB_SHA" --title "Voltwren $v" --notes-file "docs/releases/$v.md"

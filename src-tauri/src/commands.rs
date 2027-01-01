@@ -321,7 +321,11 @@ pub struct Newer(Mutex<Option<tauri_plugin_updater::Update>>);
 #[tauri::command]
 pub async fn update_check(app: AppHandle, newer: State<'_, Newer>) -> Res<Option<Value>> {
     use tauri_plugin_updater::UpdaterExt;
-    let found = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| format!("Voltwren could not look for a new version. {e}"))?;
+    let found = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| match e {
+        // GitHub was not reached, or the newest release has no update file.
+        tauri_plugin_updater::Error::ReleaseNotFound => "Voltwren could not find out about new versions. Check your internet, then try again later. This version still works.".to_string(),
+        e => format!("Voltwren could not look for a new version. {e}"),
+    })?;
     let say = found.as_ref().map(|u| json!({ "version": u.version, "notes": u.body }));
     *newer.0.lock().unwrap() = found;
     Ok(say)
