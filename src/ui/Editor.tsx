@@ -11,7 +11,7 @@ import { tags as t } from '@lezer/highlight';
 import { useEffect, useRef } from 'preact/hooks';
 import { COMMANDS, commandFor } from '../content/commands';
 import type { Lang } from '../model/types';
-import { edit, explained, file, goTo, nextLine, problems, project, run, save, stepping, stop, tab, upload } from '../state';
+import { edit, explained, file, goTo, manualAt, nextLine, problems, project, run, save, stepping, stop, tab, upload } from '../state';
 
 const colours = HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.modifier, t.typeName, t.standard(t.typeName)], color: 'var(--code-key)', fontWeight: '700' },
@@ -64,6 +64,7 @@ let view: EditorView | null = null;
 export function explainWord() {
   const word = view && wordAt(view.state, view.state.selection.main.head);
   explained.value = word;
+  manualAt.value = null;
   tab.value = 'help';
   return true;
 }

@@ -4,7 +4,7 @@
 
 Press **Ctrl+K**, or the **Search** button, and type what you want. Try "upload", "servo", "bigger text" or a project's name. Use the up and down arrows to choose, and **Enter** to open.
 
-Search finds actions, pages, settings, your projects, tutorials, lessons, starter code and help. Inside a project it also finds commands for that project's language.
+Search finds actions, pages, settings, your projects, tutorials, lessons, starter code, help and this manual. Inside a project it also finds commands for that project's language.
 
 ![The search box with "servo" typed in. It lists a sample, starter code for a part, and two help topics.](images/search.png)
 
@@ -18,6 +18,7 @@ Search finds actions, pages, settings, your projects, tutorials, lessons, starte
 | **Fix the Bug** | Programs with one wrong line for you to find |
 | **Parts drawer** | Start from a part you own, or see what you can build with what you have |
 | **Badges** | What you have finished |
+| **Manual** | This manual, with its own search box |
 | **Help** | Short help on each subject, and the commands |
 | **Settings** | How Voltwren looks, secrets, backups and updates |
 
@@ -77,7 +78,7 @@ The top half is the editor. Each file has its own button, and **Add file** makes
 | **Notes** | Always | Your words about the project. They go with it when you share it |
 | **History** | Always | Earlier versions |
 | **Log** | Always | The invention log. It is never shared |
-| **Help** | Always | Help beside your code |
+| **Help** | Always | Help beside your code. **Read the manual** opens this manual there |
 
 A red number on the **Wiring** tab counts the things to fix there.
 

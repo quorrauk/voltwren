@@ -4,9 +4,10 @@ import { LESSONS } from '../content';
 import { COURSE } from '../content/course';
 import { COMMANDS } from '../content/commands';
 import { HELP } from '../content/help';
+import { SECTIONS } from '../content/manual';
 import { READY } from '../content/ready';
 import { starterProject, STARTERS } from '../content/starters';
-import { attempt, backToWorking, boardName, change, checkBoard, create, diagnose, explained, helpTopic, leave, openLesson, page, project, run, running, searching, settings, show, stop, swapColours, tab, upload, type Page, type Tab } from '../state';
+import { attempt, backToWorking, boardName, change, checkBoard, create, diagnose, explained, helpTopic, leave, manualAt, openLesson, page, project, run, running, searching, settings, show, stop, swapColours, tab, upload, type Page, type Tab } from '../state';
 import { best, score } from './Help';
 import { makeReady, myBoard } from './Ready';
 
@@ -30,7 +31,7 @@ function everything(projects: Listed[]): Found[] {
     add('Do', 'Check my board', here(() => checkBoard()), 'usb cable port driver connect');
     for (const [t, name, more] of [['bench', 'Bench', 'simulator parts graph multimeter current rewind live twin'], ['wiring', 'Wiring and pin list', 'parts diagram add shopping battery resistor'], ['along', 'Wire it up, step by step', 'breadboard build wires holes'], ['notes', 'Notes', 'write describe'], ['history', 'History', 'versions undo'], ['log', 'Invention log', 'patent photos'], ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries', 'install add code']] : []), ['lights', 'Design a light show', 'strip neopixel colours pattern']] as [Tab, string, string][]) add('Open', name, open(t), more);
   }
-  for (const [x, name, more] of [['home', 'Projects', 'my files'], ['learn', 'Learn', 'lessons course start beginner'], ['samples', 'Ready-made projects', 'samples examples ideas'], ['bugs', 'Fix the Bug', 'puzzles'], ['parts', 'Parts drawer', 'what can i build own'], ['guide', 'First-run guide', 'blink first board start setup'], ['badges', 'Badges', 'progress'], ['help', 'Help', ''], ['settings', 'Settings', 'secrets wifi password backup update version']] as [Page, string, string][]) add('Open', name, to(x), more);
+  for (const [x, name, more] of [['home', 'Projects', 'my files'], ['learn', 'Learn', 'lessons course start beginner'], ['samples', 'Ready-made projects', 'samples examples ideas'], ['bugs', 'Fix the Bug', 'puzzles'], ['parts', 'Parts drawer', 'what can i build own'], ['guide', 'First-run guide', 'blink first board start setup'], ['badges', 'Badges', 'progress'], ['manual', 'Manual', 'guide book instructions how to'], ['help', 'Help', ''], ['settings', 'Settings', 'secrets wifi password backup update version']] as [Page, string, string][]) add('Open', name, to(x), more);
   const s = settings.value;
   add('Change', 'Light or dark theme', swapColours, 'colours night mode');
   add('Change', `Bigger text (now ${s.textSize}%)`, () => change({ textSize: Math.min(200, s.textSize + 10) }), 'size zoom large font');
@@ -42,8 +43,9 @@ function everything(projects: Listed[]): Found[] {
   for (const t of COURSE) add('Build it yourself', t.title, to('learn'), `${t.what} ${t.teaches} tutorial course type`);
   for (const l of LESSONS) add(l.set === 'bug' ? 'Fix the Bug' : l.set === 'learn' ? 'Lessons' : 'Samples', l.title, async () => { if (await away()) await openLesson(l); }, l.intro);
   for (const x of STARTERS) add('Code from a part', x.name, async () => { if (!(await away())) return; const made = starterProject(x, myBoard()); await create(made.meta, made.wiring, made.files); tab.value = 'wiring'; }, x.does);
-  for (const t of HELP) add('Help', t.title, () => { helpTopic.value = t.title; if (p && page.value === 'project') { explained.value = null; tab.value = 'help'; } else page.value = 'help'; }, t.body);
-  if (p) for (const c of COMMANDS) if (c.lang === p.meta.lang) add('Code word', c.name, () => { page.value = 'project'; explained.value = c.name; helpTopic.value = null; tab.value = 'help'; }, `${c.use} ${c.what}`);
+  for (const t of HELP) add('Help', t.title, () => { manualAt.value = null; helpTopic.value = t.title; if (p && page.value === 'project') { explained.value = null; tab.value = 'help'; } else page.value = 'help'; }, t.body);
+  for (const s of SECTIONS) add('Manual', s.title, () => { manualAt.value = { file: s.file, id: s.id }; if (p && page.value === 'project') { explained.value = null; tab.value = 'help'; } else page.value = 'manual'; }, `${s.chapter} ${s.text}`);
+  if (p) for (const c of COMMANDS) if (c.lang === p.meta.lang) add('Code word', c.name, () => { page.value = 'project'; manualAt.value = null; explained.value = c.name; helpTopic.value = null; tab.value = 'help'; }, `${c.use} ${c.what}`);
   return out;
 }
 

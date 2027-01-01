@@ -60,7 +60,7 @@ Arduino C++ and MicroPython both have many more commands than this. You can use 
 | `#include <Name.h>` | Brings in extra commands from a library or another file. | `#include <Servo.h>` |  |
 | `#define NAME 5` | Swaps a name for something else before the program is built. |  | const int does the same job and catches more mistakes. |
 | `Wire.begin()` | Talks to parts over two wires, called I2C. Many displays and sensors use it. |  |  |
-| `Servo name;` | Controls a servo motor. Needs #include <Servo.h>. | `arm.attach(9); arm.write(90);` |  |
+| `Servo name;` | Controls a servo motor. Needs `#include <Servo.h>`. | `arm.attach(9); arm.write(90);` |  |
 | `servo.attach(pin)` | Tells a servo which pin its signal wire is on. |  |  |
 | `servo.write(angle)` | Turns a servo to an angle from 0 to 180. | `arm.write(90);` |  |
 | `ledcAttach(pin, speed, bits)` | ESP32 only. Gets a pin ready to fade, with full control of speed and steps. | `ledcAttach(5, 5000, 8);` |  |

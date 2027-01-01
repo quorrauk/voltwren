@@ -225,3 +225,7 @@ dialog { border: 1px solid var(--edge); border-radius: 10px; background: var(--c
   .sheet .diagram { width: 100%; max-height: 110mm; } .sheet section, .sheet li { break-inside: avoid; } .sheet section:has(code) { break-inside: auto; }
   .paper code { font-family: var(--mono); font-size: 9pt; white-space: pre-wrap; }
 }
+.manual, .manual > div, .manual article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; } .manual > [hidden] { display: none; }
+.manual article { max-width: 46rem; } .manual article h2 { margin-top: 1rem; } .manual :is(h1, h2, h3, h4):focus { outline: 0; } .manual li { margin-bottom: 0.4rem; } .manual li > :is(pre, ul, ol, p, img) { margin-top: 0.4rem; }
+.manual img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; } .manual pre { background: var(--paper); padding: 0.6rem 0.8rem; border-radius: 6px; overflow: auto; } .manual code { overflow-wrap: anywhere; } .manual .wide { overflow-x: auto; } .manual a { color: inherit; }
+.manual .found { list-style: none; padding: 0; } .manual .found button { text-align: left; }

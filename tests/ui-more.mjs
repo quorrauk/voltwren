@@ -121,6 +121,25 @@ await button('Delete 2…').click(); await button('Move all 2').click();
 check('saying yes moves them all', await until(async () => (await list.count()) === had2 - 2 && /Moved 2 projects/.test(await text('.toast'))));
 check('and nothing else', await page.evaluate((n) => window.fake.projects.size === n, had2 - 2));
 
+// The manual, on its own page.
+await button('Manual').click();
+const manual = page.locator('.manual');
+check('the manual opens at its contents', await until(async () => /Voltwren manual/.test(await manual.locator('h1').innerText())));
+await manual.getByRole('link', { name: 'Build it yourself' }).click();
+check('a link opens the right place', await until(async () => page.evaluate(() => { const h = document.activeElement; return h?.textContent === 'Build it yourself' && h.getBoundingClientRect().top < 200; })));
+await page.getByLabel('Chapter').selectOption('02-quick-start.md');
+check('a chapter opens at its top', await until(async () => page.evaluate(() => document.activeElement?.tagName === 'H1' && document.activeElement.getBoundingClientRect().top > 0 && document.scrollingElement.scrollTop === 0)));
+check('its pictures load', await until(async () => page.evaluate(() => { const all = [...document.querySelectorAll('.manual img')]; return all.length > 0 && all.every((i) => i.complete && i.naturalWidth > 100); })));
+await shot('manual');
+await page.evaluate(() => (document.documentElement.scrollTop = 700)); await shot('manual-down');
+await manual.getByRole('button', { name: /^Next: / }).click();
+check('next goes on to the next chapter', await until(async () => /The screens/.test(await manual.locator('h1').innerText())));
+await page.getByLabel('Search the manual').fill('sda');
+await until(async () => (await manual.locator('.found li').count()) > 0);
+await shot('manual-search');
+await manual.locator('.found button').first().click();
+check('search opens what it found', await until(async () => (await manual.locator('.found').count()) === 0 && (await manual.locator('article').isVisible())));
+
 const real = errors.filter((e) => !/^Applying inline style/.test(e));
 check('no errors behind the scenes', real.length === 0, real.slice(0, 5).join(' | '));
 await close();
