@@ -58,6 +58,8 @@ export const wirelessAt = signal<string | null>(null);
 export const pickedSpeed = signal<number | null>(null);
 export const speed = computed(() => pickedSpeed.value ?? (project.value ? serialSpeed(project.value) : 115200));
 export const boardLine = signal<{ port: string; baud: number } | null>(null);
+/** Where the cursor is in the code. */
+export const cursor = signal<{ file: string; line: number } | null>(null);
 export const explained = signal<string | null>(null);
 /** The part whose sums are showing. */
 export const pickedPart = signal<string | null>(null);
