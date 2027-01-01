@@ -7,8 +7,8 @@ const heads = (all: Block[]) => all.flatMap((b) => (b.is === 'heading' ? [b.id] 
 const parts = (t: string): ReturnType<typeof pieces> => pieces(t).flatMap((p) => (p.is === 'bold' || p.is === 'link' ? [p, ...parts(p.text)] : [p]));
 
 describe('the manual', () => {
-  it('has its contents page and 14 chapters, in order', () => {
-    expect(MANUAL.map((c) => c.file.slice(0, 2))).toEqual(['RE', ...Array.from({ length: 14 }, (_, i) => String(i + 1).padStart(2, '0'))]);
+  it('has its contents page and 15 chapters, in order', () => {
+    expect(MANUAL.map((c) => c.file.slice(0, 2))).toEqual(['RE', ...Array.from({ length: 15 }, (_, i) => String(i + 1).padStart(2, '0'))]);
   });
   it('leaves no Markdown marks on the screen', () => {
     for (const c of MANUAL) for (const t of texts(blocks(c.text))) for (const p of parts(t)) if (p.is === 'text') expect(p.text, c.file).not.toMatch(/\*\*|`|\]\(|^\||^#+ |<\w/);

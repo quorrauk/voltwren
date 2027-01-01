@@ -22,6 +22,18 @@ Open Learn. The first list starts with Hello, world and ends with you knowing al
 1. Press "Check my typing" if the tick doesn't come. It tells you the line and what is wrong.
 1. Guess what the program will do, then press Run and see.
 Your place is kept. Open the project again and carry on.`),
+  t('circuits', 'Circuits without a board', `
+Open Circuits to build with batteries, switches, transistors and chips on screen. There is no board and no code.
+1. Open a ready-made circuit, or press New circuit.
+1. Click a part on the left, then click where it goes.
+1. Drag from one dot to another to draw a wire.
+1. Click a switch to turn it on. Hold a push button down.
+Click any part to see its voltage and current, and what it is doing. Place the two probes to draw a graph.
+A snap kit circuit uses the pieces that click together. When it works, open Build it for the steps.
+Batteries only. Never connect these to the mains.`),
+  t('explain', 'Explain this line', `
+Click any line of your code, then press Explain this line, or F1. Voltwren says what that line does, using the names of your own parts.
+Then click other lines. The explanation follows the cursor.`),
   t('broken', 'Why isn\'t it working?', `
 Press "Why isn't it working?" at the top of a project. Voltwren checks these in order:
 1. The cable, the driver and the board.
@@ -111,6 +123,7 @@ Paint a pattern for a colour LED strip, and Voltwren writes the code.
 1. Pick a pattern to start from, or paint your own. Each row is a step in time, and each square is one light.
 1. Set how long each step lasts, in milliseconds. 1000 is one second. Fade in blends from the step before.
 1. Press Play a preview.
+1. To see it on a bracelet, a visor or a chest reactor, choose a shape in Show it as.
 1. Press Put it in this project, then Run.
 The show runs while the rest of your program carries on, as long as your loop has no long delay in it.
 To change it later, open the Lights tab again, then press Update the show in this project.
@@ -261,7 +274,7 @@ Commands there act on your real files, and Voltwren can't check them. Only type 
 - F10: run one line, then stop (in the editor)
 - Escape: stop
 - Ctrl+S: save (Voltwren also saves as you type)
-- F1: explain the word at the cursor
+- F1: explain the line at the cursor
 - Alt+Shift+F: line the code up neatly (Arduino code)
 - Ctrl+F: find
 - Ctrl+Z and Ctrl+Y: undo and redo

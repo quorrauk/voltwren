@@ -14,11 +14,26 @@ If you can't decide, use C++. Most examples online are in C++, and it runs on ev
 ## The editor
 
 - Voltwren saves as you type. The text under the project's name says **Saving…** or **Saved**.
-- Rest the mouse on a word to see what it does. Or put the cursor on it and press **F1**, or press **What does this do?**
+- Rest the mouse on a word to see what it does.
+- Press **Explain this line**, or **F1**, to read what a whole line does. See [Explain this line](#explain-this-line).
 - Press **Ctrl+Space** for suggestions.
 - To line up C++ code, press **Alt+Shift+F** or choose **More > Tidy the code**.
 
 [Chapter 13](13-commands.md) lists the commands that Voltwren explains.
+
+## Explain this line
+
+Voltwren can say what any line of your program does, in plain English.
+
+1. Click the line.
+2. Press **Explain this line**, or **F1**. The **Help** tab opens.
+3. Click other lines. The explanation follows the cursor.
+
+![The Help tab explaining a line of code.](images/explain.png)
+
+It uses the names of your own parts. For `digitalWrite(LIGHT, HIGH);` it might say "Turns on pin 13 (your Red LED)." It also notices some slips, such as one `=` where you need two.
+
+Voltwren works this out by itself, without the internet. It says what the line tells the board to do, not whether that was a good idea. When it meets a command it doesn't know, it says so.
 
 ## Add more files
 
