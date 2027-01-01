@@ -51,6 +51,7 @@ const real = {
   onOpened: (f: () => void) => listen('opened', f),
   importShared: () => invoke<Project | null>('import_shared'),
   shareWarnings: (slug: string) => invoke<{ maybePatent: boolean; secrets: string[] }>('share_warnings', { slug }),
+  exportKicad: (slug: string, text: string) => invoke<boolean>('export_kicad', { slug, text }),
   exportShared: (slug: string) => invoke<boolean>('export_shared', { slug }),
   historyList: (slug: string) => invoke<Kept[]>('history_list', { slug }),
   historyKeep: (slug: string, label: string) => invoke<void>('history_keep', { slug, label }),

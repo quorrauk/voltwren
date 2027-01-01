@@ -156,6 +156,23 @@ pub async fn export_shared(app: AppHandle, core: C<'_>, slug: String) -> Res<boo
     share::export(core.paths(), &slug, &f).map(|_| true)
 }
 
+/// The screen writes the netlist, but the person picks the place, and only a KiCad netlist of a sensible size is saved.
+#[tauri::command]
+pub async fn export_kicad(app: AppHandle, core: C<'_>, slug: String, text: String) -> Res<bool> {
+    check_netlist(&text)?;
+    if !core.paths().project(&slug)?.is_dir() {
+        return Err("that project isn't there any more".into());
+    }
+    let Some(f) = pick_save(&app, "Send to KiCad", &format!("{slug}.net"), "KiCad netlist", "net").await else { return Ok(false) };
+    crate::paths::write(&f, text.as_bytes()).map(|_| true)
+}
+fn check_netlist(text: &str) -> Res<()> {
+    if text.len() > 1_000_000 || !text.starts_with("(export (version \"E\")") || text.contains('\0') {
+        return Err("that isn't a KiCad netlist".into());
+    }
+    Ok(())
+}
+
 // ---- undo history
 
 #[tauri::command]
@@ -684,5 +701,18 @@ fn opens_only_a_real_project_file() {
     assert_eq!(file_in(&args(&[g, "--self-test"])), None);
     for bad in ["a b.voltwren", d.path().join("a.exe").to_str().unwrap(), d.path().join("gone.voltwren").to_str().unwrap()] {
         assert_eq!(file_in(&args(&[bad])), None, "{bad}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_netlist;
+
+    #[test]
+    fn only_a_kicad_netlist_is_saved() {
+        assert!(check_netlist("(export (version \"E\")\n  (design))\n").is_ok());
+        assert!(check_netlist("@echo off").is_err());
+        assert!(check_netlist("(export (version \"E\")\0").is_err());
+        assert!(check_netlist(&format!("(export (version \"E\"){}", " ".repeat(1_000_000))).is_err());
     }
 }

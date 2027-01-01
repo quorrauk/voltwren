@@ -101,6 +101,7 @@ check('leaving a project backs it up', await until(async () => (await calls()).f
 // Finding projects, and deleting several at once.
 const list = page.locator('.pickable');
 const find = page.getByLabel('Search your projects');
+await until(async () => (await list.count()) >= 2);
 const had2 = await list.count();
 check('the projects are listed', had2 >= 2, String(had2));
 await find.fill('neck esp32');

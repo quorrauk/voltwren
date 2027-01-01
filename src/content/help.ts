@@ -177,6 +177,15 @@ Voltwren works this out for LEDs and for the pins that feed them. It doesn't che
   t('sheet', 'Print a build sheet', `
 Open More, then Print a build sheet. You get the parts to collect, each wire to tick off, the diagram, the sums and the code.
 To keep it as a file, pick "Microsoft Print to PDF" as the printer.`),
+  t('kicad', 'Send your wiring to KiCad', `
+KiCad is a free program for designing circuit boards (PCBs). Voltwren can give it a head start: a file called a netlist, which lists your parts and which legs join.
+1. Finish the Wiring tab first. The file is made from it.
+1. Open More, then Send to KiCad, and save the file.
+1. In KiCad, open the PCB editor. Choose File, then Import, then Netlist, and pick the file.
+1. Click to put the parts down. Thin lines show what must join.
+1. Now it's your design: move the parts, draw the tracks and the outline.
+Check before you order a board. Parts that look alike can have their holes in a different order, so hold the real part against a paper print at full size.
+An Uno becomes a shield that plugs on top of it. An ESP32 dev board becomes a row of holes for wires, because makers put its pins in different places. Voltwren doesn't add a power supply.`),
   t('libraries', 'Libraries', `
 A library is code that someone else wrote and shared. Search for one in the Libraries tab.
 Voltwren keeps the exact version you chose, so your project still works next year.

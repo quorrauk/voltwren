@@ -84,6 +84,11 @@ await steer({ build: null });
 await page.evaluate(() => { window.print = () => (window.printed = document.querySelector('.paper')?.textContent); });
 await menu('Print a build sheet…');
 check('the build sheet has parts, wires, sums and code', await until(async () => /Parts.*470 Ω resistor.*Wires.*long leg, through 470 Ω to 9.*Sums.*6 mA.*count = count/s.test(await page.evaluate(() => window.printed ?? ''))), await page.evaluate(() => window.printed));
+await menu('Send to KiCad…');
+check('sending to KiCad says the design is yours', await until(async () => /doesn't place the parts or draw the tracks/.test(await page.getByRole('dialog').innerText())));
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/kicad.png` });
+await page.getByRole('button', { name: 'Save the file' }).click();
+check('the KiCad file joins the light to its pin', await until(async () => /^\(export[\s\S]*LED_D5\.0mm[\s\S]*"PIN_9"[\s\S]*ref "D1"/.test(await page.evaluate(() => window.netlist ?? ''))), await page.evaluate(() => window.netlist));
 if (process.env.SHOTS) {
   await page.evaluate(() => { window.print = () => new Promise(() => {}); window.requestAnimationFrame = () => 0; });
   await menu('Print a build sheet…');

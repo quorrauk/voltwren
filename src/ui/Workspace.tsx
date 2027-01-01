@@ -14,6 +14,7 @@ import { CoursePanel, CourseWatch } from './Course';
 import { DoctorPanel } from './Doctor';
 import { NotesPanel } from './Notes';
 import { NOTES } from '../content/ready';
+import { kicadNetlist } from '../model/kicad';
 import { Bench } from './Bench';
 import { Editor, explainWord, tidy } from './Editor';
 import { HelpPanel } from './Help';
@@ -173,6 +174,12 @@ function Menu() {
         <button onClick={act(() => (tab.value = 'lights'))}>Design a light show…</button>
         <button onClick={act(backToWorking)}>Go back to the last version that worked</button>
         <button onClick={act(() => print('sheet'))}>Print a build sheet…</button>
+        <button onClick={act(async () => {
+          const now = project.value!;
+          if (!now.wiring.parts.length) return void (await ask({ title: 'Nothing to send yet', body: 'Add your parts on the Wiring tab first. Then Voltwren can tell KiCad what joins to what.', yes: 'OK' }));
+          if (!(await ask({ title: 'Send to KiCad', body: 'Voltwren saves a file that tells KiCad which parts you have and which legs join. It doesn\'t place the parts or draw the tracks: that design is yours.\n\nIn KiCad, open the PCB editor, then File, Import, Netlist. Check each part\'s holes against your real part before you order a board.', yes: 'Save the file', no: 'Cancel' }))) return;
+          if (await attempt('The KiCad file was not saved', () => core.exportKicad(now.slug, kicadNetlist(now)))) say('Saved. In KiCad\'s PCB editor, use File, Import, Netlist.');
+        })}>Send to KiCad…</button>
         <button onClick={act(() => print('code'))}>Print the code…</button>
         <button onClick={act(() => attempt('PowerShell did not open', async () => { await save(); await core.openTerminal(p.slug); }))}>Open terminal here</button>
         <button onClick={act(() => (page.value = 'settings'))}>Settings</button>
