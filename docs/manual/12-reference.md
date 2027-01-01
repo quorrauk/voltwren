@@ -167,7 +167,7 @@ Currents are typical figures that Voltwren uses for battery life. An LED's real 
 
 | What | Where |
 |---|---|
-| Your projects | `Documents\Voltwren` |
+| Your projects | `Documents\Voltwren`, or the folder you chose in **Settings** |
 | The app, with its licences folder | `%LOCALAPPDATA%\Voltwren` |
 | Settings, your parts list and the backup lock | `%LOCALAPPDATA%\app.voltwren.ide` |
 | Downloaded board tools | `%LOCALAPPDATA%\app.voltwren.ide\tools` |

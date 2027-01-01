@@ -40,7 +40,7 @@ Start with the first message. One mistake often causes several messages. [Chapte
 
 ## Open an Arduino sketch
 
-1. On the **Projects** page, press **New project**.
+1. On the **Home** page, press **New project**.
 2. Choose the board the sketch is for.
 3. Press **Open an Arduino sketch instead**, and choose the `.ino` file.
 

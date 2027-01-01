@@ -35,7 +35,7 @@ await button('Set up backups').click(); await button('I have written it down').c
 check('picking a folder makes the first backup', await until(async () => (await calls()).includes('backup')));
 
 // Two boards.
-await button('Projects').click();
+await button('Home').click();
 await button('New project').click();
 await page.getByLabel('Name').fill('Glow');
 await page.getByLabel('ESP32 dev board', { exact: false }).first().check();
@@ -95,7 +95,7 @@ check('the show goes into the project', await until(async () => page.evaluate(()
 
 // Leaving a project backs it up.
 const made = (await calls()).filter((c) => c === 'backup').length;
-await button('All projects').click(); await page.waitForSelector('.side');
+await button('Home').click(); await page.waitForSelector('.side');
 check('leaving a project backs it up', await until(async () => (await calls()).filter((c) => c === 'backup').length > made));
 
 // Finding projects, and deleting several at once.
@@ -120,6 +120,15 @@ check('saying no keeps them', (await list.count()) === had2);
 await button('Delete 2…').click(); await button('Move all 2').click();
 check('saying yes moves them all', await until(async () => (await list.count()) === had2 - 2 && /Moved 2 projects/.test(await text('.toast'))));
 check('and nothing else', await page.evaluate((n) => window.fake.projects.size === n, had2 - 2));
+
+// Another place for the projects.
+await button('Settings').click();
+await button('Choose another folder…').click();
+check('it shows the folder that was picked', await until(async () => /D:\\My code.*already has 1 project/s.test(await text('dialog'))));
+check('copying is ticked already', await page.getByLabel('Copy my 2 projects there too').isChecked());
+await shot('folder');
+await button('Use this folder').click();
+check('and copies the projects if asked', await until(async () => (await calls()).includes('folder copy true')));
 
 // The manual, on its own page.
 await button('Manual').click();

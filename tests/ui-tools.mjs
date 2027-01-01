@@ -14,7 +14,7 @@ const steer = (o) => page.evaluate((x) => Object.assign(window.fake.steer, x), o
 const calls = () => page.evaluate(() => window.fake.calls);
 const menu = async (name) => { await page.locator('.menu summary').click(); await button(name).click(); };
 const shot = (n) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${n}.png` });
-const home = async () => { await button('All projects').click(); await page.waitForSelector('.side'); };
+const home = async () => { await button('Home').click(); await page.waitForSelector('.side'); };
 
 // One part from a Sparkbench list becomes a project.
 await button('Parts drawer').click();
@@ -114,7 +114,7 @@ if (!process.env.SHOTS) {
 }
 
 // Uploads over Wi-Fi.
-await button('Projects').click(); await button('New project').click();
+await button('Home').click(); await button('New project').click();
 await page.getByLabel('Name', { exact: true }).fill('Wrist lamp');
 await page.getByLabel('XIAO ESP32-S3', { exact: false }).check();
 await button('Make it').click(); await page.waitForSelector('.cm-content');

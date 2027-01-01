@@ -66,6 +66,11 @@ const real = {
   secretNames: () => invoke<string[]>('secret_names'),
   secretSet: (name: string, value: string) => invoke<void>('secret_set', { name, value }),
   secretDelete: (name: string) => invoke<void>('secret_delete', { name }),
+  projectsFolder: () => invoke<{ folder: string; usual: boolean }>('projects_folder'),
+  /** Shows a folder window, or takes Documents\\Voltwren. Nothing changes until projectsFolderUse. */
+  projectsFolderPick: (usual: boolean) => invoke<{ folder: string; mine: number; there: number } | null>('projects_folder_pick', { usual }),
+  /** Voltwren closes and opens again. */
+  projectsFolderUse: (copy: boolean) => invoke<void>('projects_folder_use', { copy }),
   backupState: () => invoke<{ ready: boolean; folder: string | null; last: string | null }>('backup_state'),
   backupSetUp: (passphrase: string) => invoke<string>('backup_set_up', { passphrase }),
   backupFolder: () => invoke<boolean>('backup_folder'),

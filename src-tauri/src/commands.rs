@@ -328,6 +328,56 @@ pub async fn backup_restore(app: AppHandle, core: C<'_>, key: String) -> Res<Opt
     tauri::async_runtime::spawn_blocking(move || backup::restore(&p, &f, &key)).await.map_err(|e| e.to_string())?.map(Some)
 }
 
+// ---- where the projects are
+
+pub struct Home {
+    /// Documents\Voltwren.
+    pub usual: PathBuf,
+    /// The folder the person picked, until they say yes. The screen can never name one.
+    pub picked: Mutex<Option<PathBuf>>,
+}
+
+#[tauri::command]
+pub fn projects_folder(core: C, home: State<Home>) -> Value {
+    let now = &core.paths().projects;
+    json!({ "folder": now, "usual": *now == home.usual })
+}
+/// Asks for a folder, or takes the usual one. Nothing changes until `projects_folder_use`.
+#[tauri::command]
+pub async fn projects_folder_pick(app: AppHandle, core: C<'_>, home: State<'_, Home>, usual: bool) -> Res<Option<Value>> {
+    let f = if usual {
+        std::fs::create_dir_all(&home.usual).map_err(|e| e.to_string())?;
+        home.usual.clone()
+    } else {
+        let Some(f) = pick_folder(&app, "Pick the folder to keep your projects in").await else { return Ok(None) };
+        crate::tools::plain(f)
+    };
+    if f == core.paths().projects {
+        return Err("Your projects are already in that folder.".into());
+    }
+    projects::check_home(core.paths(), &f)?;
+    // The old folder may be on a drive that isn't plugged in. Then there is nothing to copy.
+    let mine = projects::list(core.paths()).map_or(0, |l| l.len());
+    let there = projects::list(&Paths { projects: f.clone(), ..core.paths().clone() })?.len();
+    *home.picked.lock().unwrap() = Some(f.clone());
+    Ok(Some(json!({ "folder": f, "mine": mine, "there": there })))
+}
+/// Copies the projects if asked, remembers the folder, and starts Voltwren again so that everything uses it.
+#[tauri::command]
+pub async fn projects_folder_use(app: AppHandle, core: C<'_>, home: State<'_, Home>, copy: bool) -> Res<()> {
+    let _busy = Busy::start(&core)?;
+    let f = home.picked.lock().unwrap().take().ok_or("Pick a folder first.")?;
+    if copy {
+        let (p, to) = (core.paths().clone(), f.clone());
+        tauri::async_runtime::spawn_blocking(move || projects::copy_all(&p, &to)).await.map_err(|e| e.to_string())??;
+    }
+    let mut s = settings::private(core.paths());
+    s.projects_folder = (f != home.usual).then_some(f);
+    settings::set_private(core.paths(), &s)?;
+    core.sims.iter().for_each(Esp32Sim::stop);
+    app.restart();
+}
+
 // ---- new versions of Voltwren
 
 /// The new version that was found, until the person installs it.

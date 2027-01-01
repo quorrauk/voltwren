@@ -42,6 +42,7 @@ export function install() {
     runList: async (s) => [...(runs.get(s)?.keys() ?? [])],
     runRead: async (s, name) => runs.get(s)!.get(name)!,
     secretNames: async () => secrets, secretSet: async (x) => void (secrets = [...new Set([...secrets, x])]), secretDelete: async (x) => void (secrets = secrets.filter((y) => y !== x)),
+    projectsFolder: async () => ({ folder: 'C:\\Users\\me\\Documents\\Voltwren', usual: true }), projectsFolderPick: async (usual) => (calls.push(`folder ${usual}`), { folder: 'D:\\My code', mine: 2, there: 1 }), projectsFolderUse: async (c) => void calls.push(`folder copy ${c}`),
     backupState: async () => ({ ready, folder, last: null }), backupSetUp: async () => ((ready = true), 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789'), backupFolder: async () => ((folder = 'C:\\OneDrive\\Backups'), true),
     backupNow: async () => 'vw-1.vwbackup', backupRestore: async () => null, updateCheck: async () => steer.newer as never, updateInstall: async () => void calls.push('update'), backupChanged: async () => (calls.push('backup'), { made: 1, problem: null }), backupRestoreAll: async () => ({ opened: 2, failed: 0 }),
     openedFile: async () => { const p = steer.opened; steer.opened = null; if (!p) return null; const made = { slug: `p${++n}`, ...copy(p) } as Project; projects.set(made.slug, made); return copy(made); },

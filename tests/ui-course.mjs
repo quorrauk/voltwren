@@ -48,7 +48,7 @@ await page.getByRole('tab', { name: 'Notes', exact: true }).click(); await page.
 check('it keeps your place', /Step 5 of 7/.test(await text('.course')));
 
 // Parts.
-await button('All projects').click(); await button('Learn').click();
+await button('Home').click(); await button('Learn').click();
 await start('Your first light', 'My light');
 await button('Add it for me').click();
 check('a part can be added', await tick('on pin 7'));
@@ -62,7 +62,7 @@ await page.getByLabel('Come on and stay on').check();
 await page.locator('.course').getByRole('button', { name: 'Run' }).click();
 check('the light is on, next to the question', await until(async () => /Pin 7On/.test(await text('.course .bench'))));
 await tick('You guessed right'); await shot('course-light-run');
-await button('All projects').click(); await button('Learn').click();
+await button('Home').click(); await button('Learn').click();
 await page.locator('.course-list .open', { hasText: 'Your first light' }).click();
 await button('Carry on').click();
 check('a started one carries on', await until(async () => /Step 6 of/.test(await text('.course'))), await text('.course'));

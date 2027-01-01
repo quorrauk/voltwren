@@ -32,7 +32,7 @@ Each release has a file called `SHA256SUMS.txt`. It holds a fingerprint for each
 2. Run this, with your own file's name:
 
    ```powershell
-   Get-FileHash .\Voltwren-0.5.0-setup.exe
+   Get-FileHash .\Voltwren-0.6.0-setup.exe
    ```
 
 3. Compare the result with the line in `SHA256SUMS.txt`. If they differ, delete the file and download it again.
@@ -58,7 +58,7 @@ To look for yourself, open **Settings** and press **Look for a new version now**
 2. Find Voltwren and choose **Uninstall**.
 3. To delete the board tools and your settings too, tick **Delete the application data**. This also deletes the file that unlocks your backups on this computer. You can still open them with your passphrase or recovery key.
 
-Your projects stay in `Documents\Voltwren`. Delete that folder yourself if you no longer want them.
+Your projects stay in `Documents\Voltwren`, or the folder you chose in **Settings**. Delete them yourself if you no longer want them.
 
 ## What goes online
 

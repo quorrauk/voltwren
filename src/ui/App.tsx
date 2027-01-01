@@ -12,7 +12,7 @@ import { PartsDrawer } from './PartsDrawer';
 import { SettingsPage } from './Settings';
 import { Workspace } from './Workspace';
 
-const PAGES: [Page, string][] = [['home', 'Projects'], ['learn', 'Learn'], ['samples', 'Ready-made projects'], ['bugs', 'Fix the Bug'], ['parts', 'Parts drawer'], ['badges', 'Badges'], ['manual', 'Manual'], ['help', 'Help'], ['settings', 'Settings']];
+const PAGES: [Page, string][] = [['home', 'Home'], ['learn', 'Learn'], ['samples', 'Ready-made projects'], ['bugs', 'Fix the Bug'], ['parts', 'Parts drawer'], ['badges', 'Badges'], ['manual', 'Manual'], ['help', 'Help'], ['settings', 'Settings']];
 
 export function App() {
   const p = page.value;

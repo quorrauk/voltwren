@@ -18,7 +18,7 @@ This chapter has two parts. The first needs only your computer. The second needs
 
 Now build the same thing yourself, with a light on a pin you choose.
 
-1. Press **All projects**, then **New project**.
+1. Press **Home**, then **New project**.
 2. Type a name, such as `Desk lamp`.
 3. Choose **Arduino Uno** and **Arduino C++**.
 4. Press **Make it**.
@@ -64,7 +64,7 @@ Voltwren underlines the line and says what is missing. Put the `;` back and run 
 
 The first-run guide takes you through this, one step at a time. It uses the light that is already on the board, so you need no other parts.
 
-1. On the **Projects** page, press **First-run guide**.
+1. On the **Home** page, press **First-run guide**.
 2. Set the text size and colours, then press **Next**.
 3. Choose your board. Not sure which it is? See [Which board have I got?](07-real-boards.md#which-board-have-i-got)
 4. Take everything off the board and plug it in. Press **Find my board**.

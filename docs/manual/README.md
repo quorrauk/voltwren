@@ -2,7 +2,7 @@
 
 Voltwren is a Windows app for making electronics. You write the code, check the wiring, try the project in a simulator, and put it on a real board. You can do all but the last step without owning any parts.
 
-This manual covers version 0.5.0. You can read it in the app too: open **Manual**. It works without the internet. To see which version you have, open **Settings** and look under **About**.
+This manual covers version 0.6.0. You can read it in the app too: open **Manual**. It works without the internet. To see which version you have, open **Settings** and look under **About**.
 
 ![The Voltwren workspace. Code is on the left, with the serial monitor below it. The simulated board and its parts are on the right.](images/workspace.png)
 
@@ -42,7 +42,7 @@ This manual covers version 0.5.0. You can read it in the app too: open **Manual*
 
 ## What has been tested
 
-Automatic tests run every lesson in the simulator, install the app on a clean Windows computer, and build a program for the boards. They can't plug in a board. When this manual was written, nobody had yet reported trying version 0.5.0 with real hardware. Chapters 7 and 8 describe what the app is built to do there. If your board does something else, [report it](https://github.com/quorrauk/voltwren/issues), and copy the exact message.
+Automatic tests run every lesson in the simulator, install the app on a clean Windows computer, and build a program for the boards. They can't plug in a board. When this manual was written, nobody had yet reported trying version 0.6.0 with real hardware. Chapters 7 and 8 describe what the app is built to do there. If your board does something else, [report it](https://github.com/quorrauk/voltwren/issues), and copy the exact message.
 
 ## Stay safe
 
