@@ -120,8 +120,9 @@ describe('ready-made circuits', () => {
       const s = new CircuitSim(c, { ...x.hands }); s.run(x.id === 'tone' ? 0.05 : 2); expect([...s.readings()].filter(([, r]) => r.broken), x.id).toEqual([]); expect(s.short, x.id).toBe(false);
       if (x.red) expect(s.between(x.red, x.black!), x.id).not.toBeNull();
       // Every leg goes somewhere, except the ones that are meant to be free.
-      const join = joins(c), at = c.items.flatMap((i) => (i.kind === 'wire' ? [] : padsOf(i).filter((_, n) => i.kind !== '555' || n !== 4).map(join)));
-      const loose = at.filter((d) => at.filter((e) => e === d).length < 2).length;
+      const join = joins(c), at = c.items.flatMap((i) => (i.kind === 'wire' ? [] : padsOf(i).map(join)));
+      const control = c.items.filter((i) => i.kind === '555').map((i) => join(padsOf(i)[4]!));
+      const loose = at.filter((d) => !control.includes(d) && at.filter((e) => e === d).length < 2).length;
       expect(loose, x.id).toBe(0);
     }
   });

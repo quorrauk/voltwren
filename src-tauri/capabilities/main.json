@@ -14,7 +14,7 @@
     "allow-create-project",
     "allow-open-project",
     "allow-save-project",
-    "allow-delete-project",
+    "allow-delete-project", "allow-circuit-list", "allow-circuit-save", "allow-circuit-delete",
     "allow-import-sketch",
     "allow-import-shared",
     "allow-opened-file",

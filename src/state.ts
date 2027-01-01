@@ -21,7 +21,7 @@ import { runTest, startEsp32, startPython, startUno, type Engine, type Hear } fr
 import { DARK, type Pins, type Shown } from './sim/types';
 import { partDoing, standInPins, startValue, toInputs, type Bench } from './sim/world';
 
-export type Page = 'home' | 'learn' | 'bugs' | 'samples' | 'parts' | 'badges' | 'manual' | 'help' | 'settings' | 'guide' | 'project';
+export type Page = 'home' | 'learn' | 'circuits' | 'bugs' | 'samples' | 'parts' | 'badges' | 'manual' | 'help' | 'settings' | 'guide' | 'project';
 export type Tab = 'lesson' | 'bench' | 'wiring' | 'lights' | 'talk' | 'wireless' | 'libraries' | 'history' | 'log' | 'help' | 'along' | 'notes' | 'doctor';
 
 export const page = signal<Page>('home');

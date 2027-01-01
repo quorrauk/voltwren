@@ -1,6 +1,7 @@
 // The only door between the screens and the core. Nothing else in src/ may import Tauri.
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { Circuit } from './model/circuit';
 import type { Board, Meta, Project, Wiring } from './model/types';
 
 export interface Settings {
@@ -45,6 +46,10 @@ const real = {
   openProject: (slug: string) => invoke<Project>('open_project', { slug }),
   saveProject: (project: Project) => invoke<void>('save_project', { project }),
   deleteProject: (slug: string) => invoke<void>('delete_project', { slug }),
+  circuitList: () => invoke<{ slug: string; circuit: unknown; changed: number }[]>('circuit_list'),
+  /** Gives the circuit's short name. Without one, it makes a new file. */
+  circuitSave: (slug: string | null, circuit: Circuit) => invoke<string>('circuit_save', { slug, circuit }),
+  circuitDelete: (slug: string) => invoke<void>('circuit_delete', { slug }),
   importSketch: (board: Board) => invoke<Project | null>('import_sketch', { board }),
   /** A shared project the person opened from Windows, or null. */
   openedFile: () => invoke<Project | null>('opened_file'),

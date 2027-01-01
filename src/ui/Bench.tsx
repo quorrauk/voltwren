@@ -8,6 +8,7 @@ import type { Board, Part } from '../model/types';
 import type { Pins, Shown } from '../sim/types';
 import { ownLight, partDoing, startValue, type Bench as Values, type Doing } from '../sim/world';
 import { bench, mirrored, rewound, shown, pins, project, running, setBench, strain, tab } from '../state';
+import { useSound } from './sound';
 import { Graph } from './Graph';
 import { Current, Rewind, Twin } from './Live';
 import { Meter } from './Meter';
@@ -175,22 +176,4 @@ function Drawing({ x, v, doing }: { x: Part; v: number; doing: Doing }) {
     default:
       return <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="metal" x="12" y="12" width="40" height="40" rx="4" /></svg>;
   }
-}
-
-/** Plays the buzzer's note quietly, as a square wave like the real thing. */
-function useSound(hz: number) {
-  const ref = useRef<{ ctx: AudioContext; osc: OscillatorNode; gain: GainNode } | null>(null);
-  useEffect(() => {
-    if (hz && !ref.current) {
-      const ctx = new AudioContext(), osc = new OscillatorNode(ctx, { type: 'square' }), gain = new GainNode(ctx, { gain: 0 });
-      osc.connect(gain).connect(ctx.destination);
-      osc.start();
-      ref.current = { ctx, osc, gain };
-    }
-    const s = ref.current;
-    if (!s) return;
-    if (hz) s.osc.frequency.value = Math.min(hz, 12_000);
-    s.gain.gain.setTargetAtTime(hz ? 0.04 : 0, s.ctx.currentTime, 0.005);
-  }, [hz]);
-  useEffect(() => () => void ref.current?.ctx.close(), []);
 }

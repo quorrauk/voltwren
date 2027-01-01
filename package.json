@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "test:ui": "vite build --mode test --outDir dist-test --logLevel warn && node tests/ui.mjs && node tests/ui-tools.mjs && node tests/ui-more.mjs && node tests/ui-helpers.mjs && node tests/ui-course.mjs"
+    "test:ui": "vite build --mode test --outDir dist-test --logLevel warn && node tests/ui.mjs && node tests/ui-tools.mjs && node tests/ui-more.mjs && node tests/ui-helpers.mjs && node tests/ui-course.mjs && node tests/ui-circuits.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
