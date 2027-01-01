@@ -3,6 +3,7 @@ import { computed, effect, signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { core, sentence, type Port, type Script, type Settings } from './bridge';
 import { BADGES } from './content/badges';
+import { tutorialById } from './content/course';
 import { lessonById, lessonProject, lessonSteps, mark, type Marked } from './content';
 import type { Lesson } from './content/types';
 import { BOARDS, samePins } from './model/boards';
@@ -163,7 +164,7 @@ export function show(p: Project, on: Page = 'project') {
   pickedSpeed.value = null;
   clearOutput();
   status.value = { text: 'Ready.' };
-  tab.value = lessonById(p.meta.lesson) ? 'lesson' : 'bench';
+  tab.value = lessonById(p.meta.lesson) || tutorialById(p.meta.lesson) ? 'lesson' : 'bench';
   page.value = on;
   findings.value = null;
 }

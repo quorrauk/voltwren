@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { core, type Listed } from '../bridge';
 import { LESSONS } from '../content';
+import { COURSE } from '../content/course';
 import { COMMANDS } from '../content/commands';
 import { HELP } from '../content/help';
 import { READY } from '../content/ready';
@@ -38,6 +39,7 @@ function everything(projects: Listed[]): Found[] {
   add('Change', `${s.roomy ? 'Turn off' : 'Turn on'} more space between lines`, () => change({ roomy: !s.roomy }), 'spacing reading');
   for (const x of projects) if (x.slug !== p?.slug) add('My projects', x.meta.name, async () => { if (await away()) await attempt('The project could not be opened', async () => show(await core.openProject(x.slug))); }, boardName(x.meta.board));
   for (const r of READY) add('Make', r.name, async () => { if (await away()) await makeReady(r.id, myBoard()); }, r.what);
+  for (const t of COURSE) add('Build it yourself', t.title, to('learn'), `${t.what} ${t.teaches} tutorial course type`);
   for (const l of LESSONS) add(l.set === 'bug' ? 'Fix the Bug' : l.set === 'learn' ? 'Lessons' : 'Samples', l.title, async () => { if (await away()) await openLesson(l); }, l.intro);
   for (const x of STARTERS) add('Code from a part', x.name, async () => { if (!(await away())) return; const made = starterProject(x, myBoard()); await create(made.meta, made.wiring, made.files); tab.value = 'wiring'; }, x.does);
   for (const t of HELP) add('Help', t.title, () => { helpTopic.value = t.title; if (p && page.value === 'project') { explained.value = null; tab.value = 'help'; } else page.value = 'help'; }, t.body);

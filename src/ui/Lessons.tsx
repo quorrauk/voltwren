@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { LESSONS } from '../content';
 import type { Lesson } from '../content/types';
+import { CourseList } from './Course';
 import { ReadyMade } from './Ready';
 import { kindOf } from '../model/parts';
 import { boardName, checkWork, done, goTo, lesson, marks, openLesson, project, running } from '../state';
@@ -8,7 +9,7 @@ import { readLines } from '../content/types';
 import { mainFile } from '../model/types';
 
 const HEAD = {
-  learn: ['Learn', 'Start at lesson 1, even if you have never written code. Each lesson explains every new line.'],
+  learn: ['Learn', 'Start with Hello, world, even if you have never written code.'],
   sample: ['Ready-made projects', 'Finished projects to run, build and change.'],
   bug: ['Fix the Bug', 'Each program has one wrong line. Find it, fix it, and press Check my work. Hints come one at a time.'],
 } as const;
@@ -20,6 +21,7 @@ export function Lessons({ set }: { set: Lesson['set'] }) {
     <div class="page">
       <h1>{HEAD[set][0]}</h1>
       <p class="lead">{HEAD[set][1]}</p>
+      {set === 'learn' && <><CourseList /><h2>Lessons, explained line by line</h2><p>These have the code written already. Each one tells you what every new line does.</p></>}
       {set === 'sample' && <><ReadyMade /><h2>Explained line by line</h2><p>These say what each line does. Each is for one board.</p></>}
       <p>{got} of {all.length} finished.</p>
       {(['cpp', 'python'] as const).map((lang) => (

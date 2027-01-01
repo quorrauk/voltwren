@@ -1,6 +1,7 @@
 // Compiles sketches for the tests with avr-gcc, the way PlatformIO does in the app.
+import { randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -22,8 +23,12 @@ function buildCore() {
     const dirs = [`${AVR}/cores/arduino`, `${AVR}/libraries/Wire/src`, `${AVR}/libraries/Wire/src/utility`, `${AVR}/libraries/SPI/src`, ...libs];
     const files = dirs.flatMap((d) => readdirSync(d).filter((f) => /\.(c|cpp|S)$/.test(f) && !/^glcdfont/.test(f)).map((f) => join(d, f)));
     return Promise.all(files.map(async (f) => {
-      const o = join(out, f.replaceAll('/', '_') + '.o');
-      if (!existsSync(o)) await run(/\.cpp$/.test(f) ? 'avr-g++' : 'avr-gcc', [...flags, ...(/\.cpp$/.test(f) ? cpp : /\.S$/.test(f) ? ['-x', 'assembler-with-cpp'] : []), '-c', f, '-o', `${o}.${process.pid}`]).then(() => renameSync(`${o}.${process.pid}`, o));
+      const o = join(out, f.replaceAll('/', '_') + '.o'), mine = `${o}.${randomUUID()}`;
+      if (!existsSync(o)) await run(/\.cpp$/.test(f) ? 'avr-g++' : 'avr-gcc', [...flags, ...(/\.cpp$/.test(f) ? cpp : /\.S$/.test(f) ? ['-x', 'assembler-with-cpp'] : []), '-c', f, '-o', mine]).then(() => {
+        // Keep the first one made. Swapping it while another test file links against it breaks that link.
+        try { linkSync(mine, o); } catch (e) { if ((e as { code?: string }).code !== 'EEXIST') throw e; }
+        rmSync(mine);
+      });
       return o;
     }));
   })());

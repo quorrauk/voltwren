@@ -17,7 +17,7 @@ The Uno simulator runs the real compiled program (avr8js). The ESP32 simulator r
 
 **Step** adds a stop before each line of a copy of the program (`src/model/steps.ts`), and the simulator waits at each one. **Sums** for LEDs and pins are in `src/model/sums.ts`. The **multimeter** is in `src/model/meter.ts`, the **light show designer** in `src/model/show.ts`, and **two boards talking** in `src/content/talk.ts` and `src/partner.ts`: two simulators run at once, and the screens carry messages between them. **Wire it up** plans a breadboard in `src/model/breadboard.ts`. **Current** is in `src/model/flow.ts`, **rewind** in `src/model/tape.ts`, **"Why isn't it working?"** in `src/model/doctor.ts`, and the **live twin** in `src/content/twin.ts`. **Ready-made projects** are in `src/content/ready.ts`. **Starter code** for each part is in `src/content/starters.ts`.
 
-Lessons are in `src/content/`. The tests compile and run every one, and "Check my work" uses the same goals.
+**Build it yourself**, the tutorials where you type each line, is in `src/content/course.ts`. Lessons are in `src/content/`. The tests compile and run every one, and "Check my work" uses the same goals.
 
 ## Work on it
 

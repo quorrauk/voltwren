@@ -15,6 +15,13 @@ The Projects page lists everything you have made. Type in its search box to find
 1. Tick the projects you want to delete. "Select all" ticks everything on the page.
 1. Press Delete. Voltwren shows their names and asks first.
 They go to the Windows Recycle Bin. Open it, right-click a project's folder and choose Restore to get it back.`),
+  t('build', 'Build it yourself: learn by typing', `
+Open Learn. The first list starts with Hello, world and ends with you knowing all of Voltwren. You don't need a board or any parts.
+1. Pick a tutorial, name your project and choose a board.
+1. Type the marked lines. Capital letters, brackets and semicolons matter. Spaces and blank lines don't.
+1. Press "Check my typing" if the tick doesn't come. It tells you the line and what is wrong.
+1. Guess what the program will do, then press Run and see.
+Your place is kept. Open the project again and carry on.`),
   t('broken', 'Why isn\'t it working?', `
 Press "Why isn't it working?" at the top of a project. Voltwren checks these in order:
 1. The cable, the driver and the board.

@@ -54,10 +54,11 @@ export function Home() {
       {making && <NewProject close={() => setMaking(false)} />}
       {all?.length === 0 && (
         <section class="hello">
-          <h2>Make a light blink</h2>
-          <p>Your first program takes about five minutes. You don't need a board: it runs on this computer.</p>
+          <h2>Write your first program</h2>
+          <p>It takes about five minutes. You don't need a board: it runs on this computer.</p>
           <div class="row">
-            <button class="go" onClick={() => void openLesson(first)}>Start the first lesson</button>
+            <button class="go" onClick={() => (page.value = 'learn')}>Build it yourself, line by line</button>
+            <button onClick={() => void openLesson(first)}>Start the first lesson</button>
             <button onClick={() => (page.value = 'guide')}>I have a board: guide me</button>
             <button onClick={() => (page.value = 'samples')}>Ready-made projects</button>
           </div>

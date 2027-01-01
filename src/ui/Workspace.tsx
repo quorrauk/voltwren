@@ -9,6 +9,8 @@ import {
 } from '../state';
 import { ColourSwitch, FindButton } from './App';
 import { AlongPanel } from './Along';
+import { tutorialById } from '../content/course';
+import { CoursePanel, CourseWatch } from './Course';
 import { DoctorPanel } from './Doctor';
 import { NotesPanel } from './Notes';
 import { NOTES } from '../content/ready';
@@ -32,7 +34,7 @@ export function Workspace() {
     void findPorts();
   }, []);
   const tabs: [Tab, string][] = [
-    ...(lesson.value ? [['lesson', 'Lesson'] as [Tab, string]] : []), ['bench', 'Bench'], ['wiring', 'Wiring'], ['along', 'Wire it up'],
+    ...(lesson.value ? [['lesson', 'Lesson'] as [Tab, string]] : tutorialById(p.meta.lesson) ? [['lesson', 'Build it yourself'] as [Tab, string]] : []), ['bench', 'Bench'], ['wiring', 'Wiring'], ['along', 'Wire it up'],
     ...(tab.value === 'doctor' || findings.value ? [['doctor', 'Why isn\'t it working?'] as [Tab, string]] : []),
     ...(tab.value === 'lights' || p.wiring.parts.some((x) => x.kind === 'strip') ? [['lights', 'Lights'] as [Tab, string]] : []),
     ...(p.meta.lang === 'cpp' ? [['libraries', 'Libraries'] as [Tab, string]] : []), ...(canTalk(p.meta) && (tab.value === 'talk' || talks(p.files)) ? [['talk', 'Two boards'] as [Tab, string]] : []), ...(tab.value === 'wireless' || isWireless(p.files) ? [['wireless', 'Wireless'] as [Tab, string]] : []), ['notes', 'Notes'], ['history', 'History'], ['log', 'Log'], ['help', 'Help'],
@@ -40,6 +42,7 @@ export function Workspace() {
   const wrong = warnings.value.filter((w) => w.level !== 'care').length;
   return (
     <div class="work">
+      <CourseWatch />
       <header class="bar">
         <button onClick={() => void leave()}>All projects</button>
         <div class="title"><h1>{p.meta.name}</h1><small>{boardName(p.meta.board)}, {p.meta.lang === 'cpp' ? 'Arduino C++' : 'MicroPython'}. {unsaved.value ? 'Saving…' : 'Saved'}</small></div>
@@ -87,7 +90,7 @@ export function Workspace() {
           ))}
         </div>
         <div id="tab-body" class="tab-body" role="tabpanel" aria-labelledby={`tab-${tab.value}`} tabIndex={0}>
-          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'along' ? <AlongPanel key={p.slug} /> : tab.value === 'doctor' ? <DoctorPanel /> : tab.value === 'notes' ? <NotesPanel key={p.slug} /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'talk' ? <TalkPanel key={p.slug} /> : tab.value === 'lights' ? <LightsPanel key={p.slug} /> : tab.value === 'wireless' ? <WirelessPanel key={p.slug} /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
+          {tab.value === 'lesson' && lesson.value ? <LessonPanel /> : tab.value === 'lesson' && tutorialById(p.meta.lesson) ? <CoursePanel key={p.slug} /> : tab.value === 'wiring' ? <WiringPanel /> : tab.value === 'along' ? <AlongPanel key={p.slug} /> : tab.value === 'doctor' ? <DoctorPanel /> : tab.value === 'notes' ? <NotesPanel key={p.slug} /> : tab.value === 'libraries' ? <LibrariesPanel /> : tab.value === 'talk' ? <TalkPanel key={p.slug} /> : tab.value === 'lights' ? <LightsPanel key={p.slug} /> : tab.value === 'wireless' ? <WirelessPanel key={p.slug} /> : tab.value === 'history' ? <HistoryPanel key={p.slug} />
             : tab.value === 'log' ? <LogPanel key={p.slug} /> : tab.value === 'help' ? <HelpPanel /> : <Bench />}
         </div>
       </section>
