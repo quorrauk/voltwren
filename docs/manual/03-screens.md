@@ -14,6 +14,7 @@ Search finds actions, pages, settings, your projects, tutorials, lessons, starte
 |---|---|
 | **Home** | Everything you have made. Make, open, search for and delete projects |
 | **Learn** | Tutorials where you type each line, and lessons in Arduino C++ and MicroPython |
+| **Circuits** | Batteries, switches, transistors and chips, with no board and no code. See [Circuits without a board](15-circuits.md) |
 | **Ready-made projects** | Finished projects to run, build and change |
 | **Fix the Bug** | Programs with one wrong line for you to find |
 | **Parts drawer** | Start from a part you own, or see what you can build with what you have |
@@ -115,7 +116,7 @@ You never need the terminal. Commands you type there act on your real files, and
 | **F10** | Start running one line at a time, then run the next line |
 | **Esc** | Stop |
 | **Ctrl+S** | Save now |
-| **F1** | Explain the word at the cursor |
+| **F1** | Explain the line at the cursor |
 | **Ctrl+Space** | Suggest a word |
 | **Ctrl+/** | Turn lines into comments, or back |
 | **Alt+Shift+F** | Tidy the code (C++ only) |

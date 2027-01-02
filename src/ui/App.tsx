@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { asking, attempt, boardName, checkBoard, installUpdate, isDark, newer, page, plugged, project, readNotes, say, searching, show, swapColours, tell, toast, type Page } from '../state';
 import { core } from '../bridge';
 import { Badges } from './Badges';
+import { CircuitsPage } from './Circuits';
 import { HelpPage } from './Help';
 import { ManualPage } from './Manual';
 import { Guide } from './Guide';
@@ -12,7 +13,7 @@ import { PartsDrawer } from './PartsDrawer';
 import { SettingsPage } from './Settings';
 import { Workspace } from './Workspace';
 
-const PAGES: [Page, string][] = [['home', 'Home'], ['learn', 'Learn'], ['samples', 'Ready-made projects'], ['bugs', 'Fix the Bug'], ['parts', 'Parts drawer'], ['badges', 'Badges'], ['manual', 'Manual'], ['help', 'Help'], ['settings', 'Settings']];
+const PAGES: [Page, string][] = [['home', 'Home'], ['learn', 'Learn'], ['circuits', 'Circuits'], ['samples', 'Ready-made projects'], ['bugs', 'Fix the Bug'], ['parts', 'Parts drawer'], ['badges', 'Badges'], ['manual', 'Manual'], ['help', 'Help'], ['settings', 'Settings']];
 
 export function App() {
   const p = page.value;
@@ -41,7 +42,7 @@ export function App() {
           </nav>
           <main>
             {p === 'learn' || p === 'samples' || p === 'bugs' ? <Lessons key={p} set={p === 'learn' ? 'learn' : p === 'samples' ? 'sample' : 'bug'} />
-              : p === 'parts' ? <PartsDrawer /> : p === 'badges' ? <Badges /> : p === 'manual' ? <ManualPage /> : p === 'help' ? <HelpPage /> : p === 'settings' ? <SettingsPage /> : p === 'guide' ? <Guide /> : <Home />}
+              : p === 'circuits' ? <CircuitsPage /> : p === 'parts' ? <PartsDrawer /> : p === 'badges' ? <Badges /> : p === 'manual' ? <ManualPage /> : p === 'help' ? <HelpPage /> : p === 'settings' ? <SettingsPage /> : p === 'guide' ? <Guide /> : <Home />}
           </main>
         </div>
       )}

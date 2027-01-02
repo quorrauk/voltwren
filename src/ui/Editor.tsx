@@ -11,7 +11,7 @@ import { tags as t } from '@lezer/highlight';
 import { useEffect, useRef } from 'preact/hooks';
 import { COMMANDS, commandFor } from '../content/commands';
 import type { Lang } from '../model/types';
-import { edit, explained, file, goTo, manualAt, nextLine, problems, project, run, save, stepping, stop, tab, upload } from '../state';
+import { cursor, edit, explained, file, goTo, manualAt, nextLine, problems, project, run, save, stepping, stop, tab, upload } from '../state';
 
 const colours = HighlightStyle.define([
   { tag: [t.keyword, t.controlKeyword, t.modifier, t.typeName, t.standard(t.typeName)], color: 'var(--code-key)', fontWeight: '700' },
@@ -60,7 +60,7 @@ const here = StateField.define({
 });
 
 let view: EditorView | null = null;
-/** "What does this do?" for the word at the cursor. */
+/** Explains the line at the cursor, and the word on it. */
 export function explainWord() {
   const word = view && wordAt(view.state, view.state.selection.main.head);
   explained.value = word;
@@ -114,6 +114,7 @@ export function Editor() {
             ...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...historyKeymap, ...defaultKeymap, indentWithTab,
           ]),
           EditorView.updateListener.of((u) => {
+            if (u.selectionSet || u.docChanged || cursor.value?.file !== name) { const n = u.state.doc.lineAt(u.state.selection.main.head).number; if (cursor.value?.line !== n || cursor.value.file !== name) cursor.value = { file: name, line: n }; }
             if (!u.docChanged || !project.value) return;
             edit({ files: { ...project.value.files, [name]: u.state.doc.toString() } });
           }),

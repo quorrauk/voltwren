@@ -10,6 +10,7 @@
 | A harmful shared project | Only code, wiring, parts and notes are read. Unknown settings are refused, unpacking has limits, and nothing runs until you press Run. A project you double-click in Windows goes through the same checks. The screens can't name the file: the core takes one full path to a `.voltwren` file from Windows, and nothing else. |
 | A project name that breaks out of the KiCad file | Quotes, backslashes and line breaks are taken out of every name. The core saves only text that starts as a KiCad netlist, up to 1 MB, and the person picks where in a Windows file window. |
 | A projects folder that would mix with something else | The core shows the folder window and remembers the answer, so the screens can't name a folder. It refuses Voltwren's own folders and anything inside a project. Projects are copied, never moved, and a copy never writes over a project. |
+| A harmful circuit file | The core reads only small files with a plain name, from one folder inside your projects folder. The screens check every part, size and place in it, and leave out a file with anything odd. |
 | Harmful text in a shared project's notes | The screens show it as plain text. |
 | A board that sends false live twin reports | The bench takes only pin names from that board and short numbers, and uses them for the picture. |
 | A harmful pin map for the simulator | The core accepts only numbers from two fixed lists, each used once, before it writes them into code. |

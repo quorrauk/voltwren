@@ -10,6 +10,7 @@ export const BADGES: Badge[] = [
   { id: 'back-to-front', name: 'Back to front', how: 'Finish every Build it yourself tutorial.', has: (d) => COURSE.every((t) => d.has(t.id)) },
   { id: 'first-light', name: 'First light', how: 'Finish "Make a light blink", in either language.', has: (d) => d.has('learn-blink') || d.has('py-blink') },
   { id: 'listener', name: 'Good listener', how: 'Finish a button lesson.', has: (d) => d.has('learn-button') || d.has('py-button') },
+  { id: 'electrician', name: 'Current affairs', how: 'Work a switch in Circuits.', has: (d) => d.has('did-circuit') },
   { id: 'grapher', name: 'Graph maker', how: 'Save a run of readings.', has: (d) => d.has('did-save-run') },
   { id: 'bug-1', name: 'Bug spotter', how: 'Fix your first bug.', has: (d) => count(d, 'bug') >= 1 },
   { id: 'bug-5', name: 'Bug hunter', how: 'Fix five bugs.', has: (d) => count(d, 'bug') >= 5 },

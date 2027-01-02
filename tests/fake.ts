@@ -4,6 +4,7 @@ import type { Project } from '../src/model/types';
 
 export function install() {
   const projects = new Map<string, Project>();
+  const circuits = new Map<string, unknown>();
   const kept = new Map<string, { k: Kept; p: Project }[]>();
   const runs = new Map<string, Map<string, string>>();
   const logs = new Map<string, Log>();
@@ -15,7 +16,7 @@ export function install() {
   const steer = { hex: {} as Record<string, string>, build: null as unknown, board: null as unknown, upload: null as unknown, opened: null as unknown, plugged: null as unknown, parts: null as unknown, stepped: null as unknown, missing: [] as string[], newer: null as unknown };
   // The simulated ESP32s. A test plays the board: it says things, and sees what goes in.
   const sims: { slug: string; on: (kind: 'serial' | 'event' | 'end', text: string) => void }[] = [], sent: string[][] = [[], []];
-  Object.assign(window, { fake: { sims, sent, projects, calls, steer, kept, runs, get settings() { return settings; } } });
+  Object.assign(window, { fake: { circuits, sims, sent, projects, calls, steer, kept, runs, get settings() { return settings; } } });
   const b: Partial<Bridge> = {
     getSettings: async () => copy(settings),
     saveSettings: async (s) => void (settings = copy(s)),
@@ -28,6 +29,9 @@ export function install() {
     openProject: async (s) => copy(projects.get(s)!),
     saveProject: async (p) => void projects.set(p.slug, copy(p)),
     deleteProject: async (s) => void projects.delete(s),
+    circuitList: async () => [...circuits].map(([slug, c]) => ({ slug, circuit: copy(c), changed: 1 })).reverse(),
+    circuitSave: async (slug, c) => { const s = slug ?? `c${++n}`; circuits.set(s, copy(c)); return s; },
+    circuitDelete: async (s) => void circuits.delete(s),
     importSketch: async () => null, importShared: async () => null,
     shareWarnings: async (s) => ({ maybePatent: projects.get(s)!.meta.maybePatent, secrets: [] }),
     exportKicad: async (_: string, text: string) => (calls.push('kicad'), ((window as unknown as { netlist: string }).netlist = text), true),

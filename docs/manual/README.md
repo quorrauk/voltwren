@@ -2,7 +2,7 @@
 
 Voltwren is a Windows app for making electronics. You write the code, check the wiring, try the project in a simulator, and put it on a real board. You can do all but the last step without owning any parts.
 
-This manual covers version 0.6.0. You can read it in the app too: open **Manual**. It works without the internet. To see which version you have, open **Settings** and look under **About**.
+This manual covers version 0.7.0. You can read it in the app too: open **Manual**. It works without the internet. To see which version you have, open **Settings** and look under **About**.
 
 ![The Voltwren workspace. Code is on the left, with the serial monitor below it. The simulated board and its parts are on the right.](images/workspace.png)
 
@@ -13,6 +13,7 @@ This manual covers version 0.6.0. You can read it in the app too: open **Manual*
 | Install Voltwren | [1. Install, update and remove](01-install.md) |
 | Make something work today | [2. Quick start](02-quick-start.md) |
 | Learn from the beginning | [Build it yourself](09-learn.md#build-it-yourself) |
+| Try a circuit with no board and no code | [15. Circuits without a board](15-circuits.md) |
 | Find a button | [3. The screens](03-screens.md) |
 | Fix something that isn't working | [11. Fix problems](11-fix-problems.md) |
 | Look up a pin, a limit or a file | [12. Boards, parts, limits and files](12-reference.md) |
@@ -33,6 +34,7 @@ This manual covers version 0.6.0. You can read it in the app too: open **Manual*
 12. [Boards, parts, limits and files](12-reference.md)
 13. [Command reference](13-commands.md)
 14. [Words used in this manual](14-words.md)
+15. [Circuits without a board](15-circuits.md): batteries, switches, transistors, a 555 timer and a snap kit on screen
 
 ## How to read this manual
 
@@ -42,7 +44,7 @@ This manual covers version 0.6.0. You can read it in the app too: open **Manual*
 
 ## What has been tested
 
-Automatic tests run every lesson in the simulator, install the app on a clean Windows computer, and build a program for the boards. They can't plug in a board. When this manual was written, nobody had yet reported trying version 0.6.0 with real hardware. Chapters 7 and 8 describe what the app is built to do there. If your board does something else, [report it](https://github.com/quorrauk/voltwren/issues), and copy the exact message.
+Automatic tests run every lesson in the simulator, install the app on a clean Windows computer, and build a program for the boards. They can't plug in a board. When this manual was written, nobody had yet reported trying version 0.7.0 with real hardware. Chapters 7 and 8 describe what the app is built to do there. If your board does something else, [report it](https://github.com/quorrauk/voltwren/issues), and copy the exact message.
 
 ## Stay safe
 

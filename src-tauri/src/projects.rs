@@ -276,6 +276,7 @@ pub fn copy_all(p: &Paths, to: &Path) -> Res<(usize, usize)> {
         })?;
         copied += 1;
     }
+    crate::circuits::copy_all(p, to)?;
     Ok((copied, already))
 }
 

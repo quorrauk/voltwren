@@ -85,6 +85,14 @@ Paint a pattern for a WS2812 (NeoPixel) colour strip, and Voltwren writes the co
 | **Copy, moved along** | Adds the same step, with every light moved one place. Good for chasing lights |
 | **Remove** | Deletes the step |
 
+### See it as a prop
+
+Under the preview, choose a shape in **Show it as**: a bracelet, a visor, a chest reactor, a necklace, a ring or a square panel. The little 1 marks the first light, which is the one your DIN wire reaches first. **Big view** fills the screen.
+
+The same choice is on the strip's card in the **Bench** tab, where your real program lights it. Voltwren remembers it with the project. It changes only the picture, not your code.
+
+![The Lights tab, with the strip drawn as a chest reactor.](images/prop.png)
+
 A show can have up to 60 lights and 60 steps. To change it later, open the **Lights** tab, then press **Update the show in this project**.
 
 The show plays while the rest of your program runs, as long as your loop has no long delay in it. If your code already runs the strip, take that code out, because the two would fight over the lights.

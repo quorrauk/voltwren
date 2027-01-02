@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Voltwren's core. The screens can't touch files, USB or other programs. They ask the core, and it decides.
 mod backup;
+mod circuits;
 mod commands;
 mod esp32sim;
 mod history;
@@ -168,7 +169,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            get_settings, save_settings, list_projects, create_project, open_project, save_project, delete_project,
+            get_settings, save_settings, list_projects, create_project, open_project, save_project, delete_project, circuit_list, circuit_save, circuit_delete,
             import_sketch, import_shared, opened_file, share_warnings, export_shared, history_list, history_keep, history_restore,
             log_read, log_add, log_photo, log_export, export_kicad, run_save, run_list, run_read, secret_names, secret_set,
             secret_delete, projects_folder, projects_folder_pick, projects_folder_use, backup_state, backup_set_up, backup_folder, backup_now, backup_changed, backup_restore, backup_restore_all, update_check, update_install, build,

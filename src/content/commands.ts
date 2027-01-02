@@ -1,6 +1,6 @@
 import type { Lang } from '../model/types';
 
-/** One command, explained. Used by "What does this do?", by the help and by autocomplete. */
+/** One command, explained. Used by "Explain this line", by the help and by autocomplete. */
 export interface Command {
   name: string;
   lang: Lang;

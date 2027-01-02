@@ -125,7 +125,7 @@ function Files() {
         file.value = main;
         edit({ files: rest });
       }}>Remove this file</button>}
-      <button class="explain" onClick={explainWord} title="F1">What does this do?</button>
+      <button class="explain" onClick={explainWord} title="F1">Explain this line</button>
     </div>
   );
 }

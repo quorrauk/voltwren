@@ -51,6 +51,10 @@ await steer({ build: null });
 // Help on a word, wiring checks.
 await code().click(); await page.keyboard.press('Control+Home'); for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('F1');
 check('F1 explains the word', await until(async () => /Tells a pin whether to send power/.test(await page.locator('.command').first().textContent())));
+check('and the whole line, with the part on that pin', await until(async () => /Line 5.*Sets pin \d+.*to (send power|listen)/s.test(await page.locator('.line-words').textContent())), await page.locator('.line-words').textContent());
+if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/explain.png` });
+await page.keyboard.press('ArrowDown');
+check('it follows the cursor', await until(async () => /Line 6/.test(await page.locator('.line-words').textContent())));
 await tab('Wiring');
 check('the wiring matches the code', /No problems found/.test(await page.locator('.tab-body').textContent()));
 await page.locator('.parts select').first().selectOption('7');
@@ -104,6 +108,19 @@ for (const [title, name, id] of [['Rainbow light strip', 'sample-rainbow', 'stri
   const lit = () => page.locator(`canvas.${id}`).evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && Math.max(d[i], d[i + 1], d[i + 2]) > 110) n++; return n; });
   check(`${title} draws on the bench`, await until(async () => (await lit()) > 50), String(await lit()));
   if (id === 'strip-lights') check(`${title} says how many lights are on`, /[1-9] of \d lights on/.test(await page.locator('.bench').textContent()));
+  if (name === 'sample-rainbow') {
+    const glowing = () => page.locator('.part-card svg.prop .halo circle').count();
+    for (const shape of ['bracelet', 'necklace', 'ring', 'grid', 'visor', 'reactor']) {
+      await page.getByLabel('Show it as').selectOption(shape);
+      check(`the strip lights up as a ${shape}`, await until(async () => (await glowing()) > 2));
+      if (process.env.SHOTS) await page.locator('.part-card svg.prop').screenshot({ path: `${process.env.SHOTS}/prop-${shape}.png` });
+    }
+    check('the shape is kept with the project', await until(() => page.evaluate(() => [...window.fake.projects.values()].some((p) => p.wiring.parts.some((x) => x.options?.shape === 'reactor')))));
+    await button('Big view').click(); check('there is a big dark view', await until(() => page.locator('.big-prop svg.prop').isVisible()));
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/prop-big.png` });
+    await page.keyboard.press('Escape'); check('Escape closes it', await until(async () => !(await page.locator('.big-prop').first().isVisible())));
+    await page.getByLabel('Show it as').selectOption('straight');
+  }
   if (name === 'sample-level') {
     await page.getByLabel('Tilt right').fill('50');
     check('tilting the sensor changes what the program reads', await until(async () => /side:7\.\d/.test(await log())), (await log()).slice(-80));

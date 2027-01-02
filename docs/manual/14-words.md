@@ -32,9 +32,10 @@
 | Servo | A motor that turns to an angle and stays there |
 | Simulator | The part of Voltwren that runs your program without a board |
 | Sketch | The Arduino name for a program |
+| Transistor | A part that lets a small current switch a bigger one |
 | Upload | To put a program on a board |
 | Variable | A name that holds a value your program can change |
 | Volt (V) | The unit for the push that drives current |
 | WS2812 | The chip in many colour strips. NeoPixel is one brand name for them |
 
-[Back to the contents](README.md)
+Next: [15. Circuits without a board](15-circuits.md)

@@ -4,7 +4,7 @@ use crate::paths::Paths;
 use crate::projects::{self, Board, Meta, PinMap, Project};
 use crate::settings::{self, Settings};
 use crate::tools::{Built, Cancel, Goal, Script, Tools};
-use crate::{backup, history, journal, ports, readings, secrets, share, Res};
+use crate::{backup, circuits, history, journal, ports, readings, secrets, share, Res};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -97,6 +97,19 @@ pub fn save_project(core: C, project: Project) -> Res<()> {
 #[tauri::command]
 pub fn delete_project(core: C, slug: String) -> Res<()> {
     projects::delete(core.paths(), &slug)
+}
+
+#[tauri::command]
+pub fn circuit_list(core: C) -> Res<Vec<Value>> {
+    circuits::list(core.paths())
+}
+#[tauri::command]
+pub fn circuit_save(core: C, slug: Option<String>, circuit: Value) -> Res<String> {
+    circuits::save(core.paths(), slug, &circuit)
+}
+#[tauri::command]
+pub fn circuit_delete(core: C, slug: String) -> Res<()> {
+    circuits::delete(core.paths(), &slug)
 }
 
 async fn pick_file(app: &AppHandle, title: &str, kind: &str, ends: &[&str]) -> Option<PathBuf> {

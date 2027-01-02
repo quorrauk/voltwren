@@ -160,6 +160,8 @@ Currents are typical figures that Voltwren uses for battery life. An LED's real 
 | Serial speeds | 300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400 |
 | Rewind | The last minute |
 | Light show | 60 lights and 60 steps. Each step lasts 10 to 60,000 ms |
+| Circuit | 200 parts and wires, on a grid of 25 by 15 dots. A snap kit has 13 by 9 |
+| Circuits kept | 500 |
 | Message between two boards | 100 letters. Up to 10 wait to be read |
 | Group name for talking boards | 20 letters |
 
@@ -168,6 +170,7 @@ Currents are typical figures that Voltwren uses for battery life. An LED's real 
 | What | Where |
 |---|---|
 | Your projects | `Documents\Voltwren`, or the folder you chose in **Settings** |
+| Your circuits | `My circuits`, inside your projects folder |
 | The app, with its licences folder | `%LOCALAPPDATA%\Voltwren` |
 | Settings, your parts list and the backup lock | `%LOCALAPPDATA%\app.voltwren.ide` |
 | Downloaded board tools | `%LOCALAPPDATA%\app.voltwren.ide\tools` |

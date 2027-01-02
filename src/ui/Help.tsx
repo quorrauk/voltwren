@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { COMMANDS, commandFor, type Command } from '../content/commands';
+import { explainLine } from '../content/explain';
 import { HELP, type Topic } from '../content/help';
-import { explained, helpTopic, manualAt, page, project } from '../state';
+import { cursor, explained, helpTopic, manualAt, page, project } from '../state';
 import { Manual } from './Manual';
 
 function Body({ text }: { text: string }) {
@@ -58,6 +59,25 @@ export function Help({ lang }: { lang?: 'cpp' | 'python' }) {
 }
 export const HelpPage = () => <div class="page"><h1>Help</h1><p class="lead">All of this works without the internet.</p><p>These are short answers. <button onClick={() => (page.value = 'manual')}>Read the manual</button></p><Help /></div>;
 
+/** Turns `backticks` into code. */
+const Ticks = ({ text }: { text: string }) => <>{text.split('`').map((x, i) => (i % 2 ? <code key={i}>{x}</code> : x))}</>;
+
+/** The line that the cursor is on, in plain English. It follows the cursor. */
+function ThisLine() {
+  const p = project.value!, at = cursor.value;
+  if (!at || p.files[at.file] === undefined) return <p class="line-words">Click any line of code, and this says what it does.</p>;
+  const e = explainLine(p, at.file, at.line), code = p.files[at.file]!.split('\n')[at.line - 1]?.trim();
+  return (
+    <section class="line-words" aria-live="polite" aria-label="This line">
+      <h2>Line {at.line}</h2>
+      {code && <pre><code>{code}</code></pre>}
+      {e.lines.map((t) => <p key={t}><Ticks text={t} /></p>)}
+      {e.note && <p><small>The note on it says: {e.note}</small></p>}
+      <small>Click another line to read about that one.</small>
+    </section>
+  );
+}
+
 /** The Help tab beside the editor, with the word the person asked about on top. */
 export function HelpPanel() {
   const lang = project.value!.meta.lang;
@@ -67,6 +87,7 @@ export function HelpPanel() {
   return (
     <>
       <button onClick={() => (manualAt.value = { file: 'README.md', id: '' })}>Read the manual</button>
+      <ThisLine />
       {word && (c ? <CommandView c={c} /> : <p><b>{word}</b> isn't a built-in command. It is probably a name made in this program, or it comes from a library. Look for the line where it first appears.</p>)}
       <Help lang={lang} />
     </>

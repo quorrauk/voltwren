@@ -26,7 +26,7 @@ export function Diagram({ d, board, picked, pick, probes, flow }: { d: Drawn; bo
       {d.pins.map((q, i) => <g key={i} class={q.used ? 'pin used' : 'pin'}><rect x={q.x - 4} y={q.y - 4} width="8" height="8" /><text x={q.side === 'left' ? q.x + 9 : q.x - 9} y={q.y + 4} text-anchor={q.side === 'left' ? 'start' : 'end'}>{q.id}</text></g>)}
       {d.boxes.map((b) => (
         <g key={b.part.id} class={`box ${picked === b.part.id ? 'picked' : ''}`} {...(pick ? {
-          role: 'button', tabIndex: 0, 'aria-pressed': picked === b.part.id, 'aria-label': `Sums for ${b.part.name}`, onClick: () => pick(b.part.id),
+          role: 'button', tabindex: 0, 'aria-pressed': picked === b.part.id, 'aria-label': `Sums for ${b.part.name}`, onClick: () => pick(b.part.id),
           onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(b.part.id); } },
         } : {})}>
           <rect x={b.x + 1} y={b.y} width={b.w - 2} height={b.h} rx="6" />
